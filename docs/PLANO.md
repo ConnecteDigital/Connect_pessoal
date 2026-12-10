@@ -71,8 +71,10 @@ lucide-react · motion · Vitest · Vercel (região `gru1`), Supabase em `sa-eas
 
 ## Pendências
 
-- [ ] Conectar o Supabase da conta do Connect Controle nesta sessão (claude.ai → Connectors) e
-      criar o projeto novo (região São Paulo).
+- [x] Supabase: projeto **Connect_pessoal** (ref `pbltiqqvomvovfpwzggm`, `sa-east-1`), banco vazio.
+      Acesso pelo ambiente de nuvem "Connect Digital (Pessoal/Controle/Financeiro)" (token salvo
+      como segredo de rede para `api.supabase.com`; SQL via Management API
+      `POST /v1/projects/{ref}/database/query`). O conector MCP do Supabase aponta para outra conta.
 - [ ] Reconectar a Vercel e criar o projeto.
 - [ ] Chave `GEMINI_API_KEY` (Google Cloud) na Vercel.
 - [ ] Fase 2: WhatsApp (Meta Cloud API) — confirmar se o número conciliado pode ser usado.
