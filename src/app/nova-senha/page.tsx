@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react'
 import { definirSenha } from '@/app/actions/auth'
-import { Anel } from '@/components/marca/Anel'
+import { Logo } from '@/components/marca/Logo'
 
 export default function NovaSenha() {
   const [r, enviar, enviando] = useActionState(definirSenha, null)
@@ -10,7 +10,7 @@ export default function NovaSenha() {
     <main className="pt-seguro pb-seguro flex min-h-dvh flex-col justify-center bg-[#0a0908] px-6 text-white">
       <form action={enviar} className="mx-auto w-full max-w-[400px] space-y-3">
         <div className="mb-8 flex flex-col items-center text-center">
-          <Anel tamanho={60} />
+          <Logo tamanho={60} prioridade />
           <h1 className="mt-5 text-[26px] font-semibold tracking-tight">Crie sua senha</h1>
           <p className="mt-1 text-[15px] text-white/50">Pelo menos 8 caracteres.</p>
         </div>

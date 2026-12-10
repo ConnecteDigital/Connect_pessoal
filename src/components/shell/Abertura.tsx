@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 
 /**
- * Abertura do app (uma vez por sessão): o anel laranja do "C" se desenha,
- * acende, o nome aparece e a tela sobe revelando o Início.
+ * Abertura do app (uma vez por sessão): o símbolo da Connect gira pra dentro,
+ * solta uma onda, o nome aparece e a tela sobe revelando o Início.
  * Toque em qualquer lugar pula.
  */
 export function Abertura({ aoTerminar }: { aoTerminar: () => void }) {
@@ -38,7 +39,7 @@ export function Abertura({ aoTerminar }: { aoTerminar: () => void }) {
           exit={{ y: '-100%', transition: { duration: 0.62, ease: [0.32, 0.72, 0, 1] } }}
           aria-hidden
         >
-          {/* brilho laranja que acende atrás do anel */}
+          {/* brilho laranja que acende atrás do símbolo */}
           <m.div
             className="absolute size-[420px] rounded-full"
             style={{ background: 'radial-gradient(closest-side, rgba(249,115,22,0.32), transparent)' }}
@@ -47,26 +48,22 @@ export function Abertura({ aoTerminar }: { aoTerminar: () => void }) {
             transition={{ delay: 0.75, duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
           />
           <div className="relative flex flex-col items-center">
-            <svg width="104" height="104" viewBox="0 0 104 104" fill="none">
-              <circle cx="52" cy="52" r="40" stroke="rgba(255,255,255,0.08)" strokeWidth="9" />
-              <m.circle
-                cx="52" cy="52" r="40"
-                stroke="#f97316" strokeWidth="9" strokeLinecap="round"
-                transform="rotate(48 52 52)"
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 0.78 }}
-                transition={{ duration: 0.95, ease: [0.65, 0, 0.35, 1], delay: 0.1 }}
+            {/* o símbolo da Connect gira pra dentro e acende */}
+            <m.div
+              className="relative size-[104px]"
+              initial={{ opacity: 0, scale: 0.55, rotate: -120, filter: 'blur(10px)' }}
+              animate={{ opacity: 1, scale: 1, rotate: 0, filter: 'blur(0px)' }}
+              transition={{ duration: 0.95, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}
+            >
+              {/* uma onda que sai do símbolo, como sinal */}
+              <m.span
+                className="absolute inset-0 rounded-full border-2 border-[#f97316]"
+                initial={{ opacity: 0, scale: 1 }}
+                animate={{ opacity: [0, 0.7, 0], scale: [1, 1, 1.9] }}
+                transition={{ delay: 0.9, duration: 0.85, ease: 'easeOut', times: [0, 0.1, 1] }}
               />
-              {/* ponto no fim do traço: o "pago" */}
-              <m.circle
-                cx={52 + 40 * Math.cos((48 * Math.PI) / 180)}
-                cy={52 + 40 * Math.sin((48 * Math.PI) / 180)}
-                r="7.5" fill="#ffffff"
-                initial={{ scale: 0, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ delay: 1.0, type: 'spring', damping: 12, stiffness: 400 }}
-              />
-            </svg>
+              <Image src="/logos/connect.png" alt="" width={104} height={104} priority draggable={false} className="relative rounded-full drop-shadow-[0_10px_34px_rgba(249,115,22,0.45)]" />
+            </m.div>
             <m.div
               className="mt-6 text-center"
               initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
