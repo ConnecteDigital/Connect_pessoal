@@ -7,7 +7,8 @@ import { Ajustes } from '@/components/ajustes/Ajustes'
 
 export const metadata = { title: 'Ajustes · Connect Controle' }
 
-export default async function AjustesPage() {
+export default async function AjustesPage({ searchParams }: { searchParams: Promise<{ novo?: string }> }) {
+  const { novo } = await searchParams
   const sessao = await getSessao()
   if (!sessao) redirect('/login')
   const [ks, carteira, cats] = await Promise.all([cartoes(true), carregarCarteira(), categorias()])
@@ -23,6 +24,7 @@ export default async function AjustesPage() {
         carteira={carteira}
         categorias={cats}
         vapid={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
+        novoCartao={novo === 'cartao'}
       />
     </main>
   )

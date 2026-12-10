@@ -40,7 +40,7 @@ export function Carteira({ cartoes }: { cartoes: ResumoCartao[] }) {
 
   if (!cartoes.length) {
     return (
-      <Link href="/ajustes#cartoes" className="toque flex aspect-[2.6] w-full flex-col items-center justify-center gap-2 rounded-[22px] border-2 border-dashed border-line-strong text-soft">
+      <Link href="/ajustes?novo=cartao" className="toque flex aspect-[2.6] w-full flex-col items-center justify-center gap-2 rounded-[22px] border-2 border-dashed border-line-strong text-soft">
         <span className="grid size-10 place-items-center rounded-full bg-chip"><Plus size={20} /></span>
         <span className="text-[15px] font-medium">Adicione seu cartão de crédito</span>
       </Link>

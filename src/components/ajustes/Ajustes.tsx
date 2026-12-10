@@ -16,13 +16,15 @@ import { Interruptor } from '@/components/lancar/Lancar'
 import { EditorCartao } from './EditorCartao'
 import { EditorCategoria } from './EditorCategoria'
 
-export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid }: {
+export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid, novoCartao = false }: {
   perfil: Perfil
   email: string | null
   cartoes: Cartao[]
   carteira: ResumoCartao[]
   categorias: Categoria[]
   vapid: string | null
+  /** veio do "+" dos cartões no Início: já abre o cadastro */
+  novoCartao?: boolean
 }) {
   const router = useRouter()
   const toast = useToast()
@@ -30,7 +32,7 @@ export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid }:
   const [nome, setNome] = useState(perfil.nome ?? '')
   const apelidoSalvo = (perfil.config as { apelido?: unknown } | null)?.apelido
   const [apelido, setApelido] = useState(typeof apelidoSalvo === 'string' ? apelidoSalvo : '')
-  const [cartaoAberto, setCartaoAberto] = useState<Cartao | 'novo' | null>(null)
+  const [cartaoAberto, setCartaoAberto] = useState<Cartao | 'novo' | null>(novoCartao ? 'novo' : null)
   const [categoriaAberta, setCategoriaAberta] = useState<Categoria | 'saida' | 'entrada' | null>(null)
   const [verCats, setVerCats] = useState<'saida' | 'entrada'>('saida')
 
@@ -160,7 +162,14 @@ export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid }:
         <p className="mt-4 text-center text-[12px] text-faint">Connect Controle · Connect Digital</p>
       </Revelar>
 
-      <EditorCartao cartao={cartaoAberto} aoFechar={() => setCartaoAberto(null)} />
+      <EditorCartao
+        cartao={cartaoAberto}
+        aoFechar={() => {
+          setCartaoAberto(null)
+          // tira o ?novo=cartao da URL pra não reabrir ao atualizar
+          if (novoCartao) router.replace('/ajustes#cartoes', { scroll: false })
+        }}
+      />
       <EditorCategoria alvo={categoriaAberta} aoFechar={() => setCategoriaAberta(null)} />
     </div>
   )

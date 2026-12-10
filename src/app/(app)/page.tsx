@@ -1,4 +1,5 @@
-import { CalendarCheck } from 'lucide-react'
+import Link from 'next/link'
+import { CalendarCheck, Plus } from 'lucide-react'
 import { getSessao } from '@/lib/sessao'
 import { carregarInicio } from '@/lib/db/leituras'
 import { diaDaSemana, nomeMes, partes } from '@/lib/domain/datas'
@@ -55,7 +56,17 @@ export default async function Inicio() {
       </Revelar>
 
       <Revelar ordem={2} className="mt-8">
-        <Secao titulo="Cartões" extra={d.carteira.length ? <span className="num text-[15px] font-semibold text-soft">{reais(totalCartoes)}</span> : undefined}>
+        <Secao
+          titulo="Cartões"
+          extra={d.carteira.length ? (
+            <span className="flex items-center gap-2.5">
+              <span className="num text-[15px] font-semibold text-soft">{reais(totalCartoes)}</span>
+              <Link href="/ajustes?novo=cartao" aria-label="Adicionar cartão" className="toque grid size-8 place-items-center rounded-full bg-chip text-primary-ink">
+                <Plus size={18} strokeWidth={2.4} />
+              </Link>
+            </span>
+          ) : undefined}
+        >
           <Carteira cartoes={d.carteira} />
         </Secao>
       </Revelar>
