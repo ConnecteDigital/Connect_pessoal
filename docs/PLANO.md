@@ -3,8 +3,7 @@
 App de **gestão financeira pessoal**, feito para celular (iPhone), para os donos dos apps de
 refrigeração (Eletromark e Rodrigues) e, depois, para vender a outras pessoas.
 
-> Status: **planejamento**. Código só começa depois que o Supabase (e depois a Vercel)
-> estiverem conectados na sessão.
+> Status: **back-end pronto** (banco + servidor). Próximo: telas (front). Detalhes técnicos no README.
 
 ## Decisões já tomadas
 
@@ -75,7 +74,11 @@ lucide-react · motion · Vitest · Vercel (região `gru1`), Supabase em `sa-eas
       Acesso pelo ambiente de nuvem "Connect Digital (Pessoal/Controle/Financeiro)" (token salvo
       como segredo de rede para `api.supabase.com`; SQL via Management API
       `POST /v1/projects/{ref}/database/query`). O conector MCP do Supabase aponta para outra conta.
-- [ ] Reconectar a Vercel e criar o projeto.
+- [x] Banco: migrations 0001–0005 aplicadas e testadas (local + teste no banco real, desfeito).
+- [x] Cadastro aberto desligado; senha mínima 8.
+- [x] Servidor: leituras, server actions, IA de áudio (rota), cron de avisos, service worker.
+- [ ] Front: login, início, agenda, lançar (com áudio), contas, cartões, balanço, ajustes, PWA (manifest/ícones).
+- [ ] Reconectar a Vercel e criar o projeto (variáveis do .env.example, chaves VAPID, CRON_SECRET).
 - [ ] Chave `GEMINI_API_KEY` (Google Cloud) na Vercel.
 - [ ] Fase 2: WhatsApp (Meta Cloud API) — confirmar se o número conciliado pode ser usado.
 - [ ] Fase posterior: integrar pró-labore do sistema de refrigeração.
