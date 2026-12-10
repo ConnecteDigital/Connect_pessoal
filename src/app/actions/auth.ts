@@ -22,12 +22,6 @@ export async function entrar(_: unknown, fd: FormData): Promise<Resposta> {
   redirect('/')
 }
 
-export async function sair() {
-  const sb = await createClient()
-  await sb.auth.signOut()
-  redirect('/login')
-}
-
 /** Manda o link de "criar nova senha" para o e-mail. Responde igual exista ou não a conta. */
 export async function esqueciSenha(_: unknown, fd: FormData): Promise<Resposta> {
   const e = email(fd.get('email'))

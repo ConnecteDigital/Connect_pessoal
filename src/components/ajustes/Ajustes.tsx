@@ -6,8 +6,8 @@ import { Bell, ChevronRight, LogOut, Moon, Plus, Sun, SunMoon } from 'lucide-rea
 import type { Cartao, Categoria, Perfil } from '@/lib/types'
 import type { ResumoCartao } from '@/lib/domain/carteira'
 import { reais } from '@/lib/domain/dinheiro'
-import { cancelarAvisos, inscreverAvisos, salvarPerfil } from '@/app/actions/cadastros'
-import { sair } from '@/app/actions/auth'
+import { avisosNoAparelho, cancelarAvisos, inscreverAvisos, salvarPerfil } from '@/app/actions/cadastros'
+import { sairDaConta } from '@/app/actions/contas'
 import { Revelar } from '@/components/ui/Revelar'
 import { Segmentado } from '@/components/ui/Segmentado'
 import { IconeCategoria } from '@/components/ui/IconeCategoria'
@@ -28,6 +28,8 @@ export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid }:
   const toast = useToast()
   const [, start] = useTransition()
   const [nome, setNome] = useState(perfil.nome ?? '')
+  const apelidoSalvo = (perfil.config as { apelido?: unknown } | null)?.apelido
+  const [apelido, setApelido] = useState(typeof apelidoSalvo === 'string' ? apelidoSalvo : '')
   const [cartaoAberto, setCartaoAberto] = useState<Cartao | 'novo' | null>(null)
   const [categoriaAberta, setCategoriaAberta] = useState<Categoria | 'saida' | 'entrada' | null>(null)
   const [verCats, setVerCats] = useState<'saida' | 'entrada'>('saida')
@@ -43,6 +45,16 @@ export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid }:
       const r = await salvarPerfil({ nome })
       if (!r.ok) return toast(r.erro, 'erro')
       toast('Nome salvo')
+      router.refresh()
+    })
+  }
+
+  const salvarApelido = () => {
+    if (apelido.trim() === (typeof apelidoSalvo === 'string' ? apelidoSalvo : '')) return
+    start(async () => {
+      const r = await salvarPerfil({ apelido: apelido.trim() || null })
+      if (!r.ok) return toast(r.erro, 'erro')
+      toast(apelido.trim() ? `Conta agora se chama ${apelido.trim()}` : 'Nome da conta tirado')
       router.refresh()
     })
   }
@@ -67,6 +79,19 @@ export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid }:
             <p className="truncate text-[14px] text-soft">{email}</p>
           </div>
         </div>
+        <label className="folha mt-2 flex h-[52px] items-center justify-between gap-3 px-4">
+          <span className="text-[16px]">Nome desta conta</span>
+          <input
+            value={apelido}
+            onChange={(e) => setApelido(e.target.value)}
+            onBlur={salvarApelido}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            placeholder="Pessoal, Família…"
+            maxLength={24}
+            className="w-40 rounded-[9px] bg-chip px-2.5 py-1.5 text-right text-[16px] font-medium outline-none placeholder:text-faint"
+          />
+        </label>
+        <p className="mt-1.5 px-1 text-[13px] text-soft">Aparece na troca de contas e nos avisos. Útil quando há mais de uma conta no iPhone.</p>
       </Revelar>
 
       <Revelar ordem={2}>
@@ -127,7 +152,7 @@ export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid }:
       </Revelar>
 
       <Revelar ordem={6}>
-        <form action={sair}>
+        <form action={sairDaConta}>
           <button className="toque folha flex h-[54px] w-full items-center justify-center gap-2 text-[16px] font-semibold text-negative">
             <LogOut size={18} /> Sair
           </button>
@@ -168,7 +193,10 @@ function Avisos({ perfil, vapid }: { perfil: Perfil; vapid: string | null }) {
   const [inscrito, setInscrito] = useState<boolean | null>(null)
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
-    navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).then((s) => setInscrito(!!s)).catch(() => setInscrito(false))
+    navigator.serviceWorker.ready
+      .then((r) => r.pushManager.getSubscription())
+      .then(async (s) => setInscrito(s ? ((await avisosNoAparelho(s.endpoint)) as { ok: boolean; dados?: boolean }).dados === true : false))
+      .catch(() => setInscrito(false))
   }, [])
   const suporte = useSyncExternalStore(
     assinaturaPermissao,
@@ -189,11 +217,9 @@ function Avisos({ perfil, vapid }: { perfil: Perfil; vapid: string | null }) {
         const r = await inscreverAvisos(j, navigator.userAgent.match(/\(([^)]+)\)/)?.[1])
         if (!r.ok) throw new Error(r.erro)
       } else {
+        // só tira esta conta; o iPhone continua inscrito para as outras contas dele
         const sub = await reg.pushManager.getSubscription()
-        if (sub) {
-          await cancelarAvisos(sub.endpoint)
-          await sub.unsubscribe()
-        }
+        if (sub) await cancelarAvisos(sub.endpoint)
       }
       const r = await salvarPerfil({ avisos_ativos: v })
       if (!r.ok) throw new Error(r.erro)

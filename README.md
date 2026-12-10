@@ -70,6 +70,11 @@ src/components/        shell (abas, abertura, lançar), carteira (cartões Walle
   prévia das parcelas e da fatura. Microfone: fala → Gemini entende → confere → salva.
 - **Agenda**: calendário com pontinhos e as contas dia a dia. **Contas**: fixas, parceladas
   (progresso, quitar), entradas; detalhe com editar/encerrar/apagar. **Cartão**: faturas mês a mês.
+- **Troca de contas** (igual Instagram): a bolinha do topo do Início abre as contas salvas no
+  iPhone; "Adicionar conta" entra em outra (ex.: Pessoal e Família) sem sair da atual, e depois
+  troca com um toque, sem senha. Cada conta tem e-mail e senha próprios (a esposa entra só na da
+  família). "Nome desta conta" em Ajustes. O aparelho guarda o acesso das outras contas num cookie
+  httpOnly (`src/lib/contas.ts`). Avisos chegam das duas, com o nome da conta, e abrem nela.
 - **Balanço**: sobrou/faltou, comparação com o mês anterior, dívida que caiu, últimos meses,
   fixas × parcelas × dia a dia, categorias, maiores gastos e previsão. **Ajustes**: nome, avisos,
   cartões (com cor), categorias, tema claro/escuro, sair.

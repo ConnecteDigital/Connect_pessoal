@@ -1,6 +1,7 @@
 'use server'
 
 import { acao, ErroDeUsuario, id, ok } from './comum'
+import type { Json } from '@/lib/database.types'
 
 const texto = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '')
 const dia = (v: unknown) => {
@@ -49,9 +50,14 @@ export async function arquivarCategoria(categoriaId: string, arquivada = true) {
 
 // ---------- perfil ----------------------------------------------------------------
 
-export async function salvarPerfil(dados: { nome?: string; avisos_ativos?: boolean; avisar_dias_antes?: number; whatsapp?: string | null }) {
+export async function salvarPerfil(dados: { nome?: string; apelido?: string | null; avisos_ativos?: boolean; avisar_dias_antes?: number; whatsapp?: string | null }) {
   return acao(async (sb, sessao) => {
-    const p: { nome?: string; avisos_ativos?: boolean; avisar_dias_antes?: number; whatsapp?: string | null } = {}
+    const p: { nome?: string; avisos_ativos?: boolean; avisar_dias_antes?: number; whatsapp?: string | null; config?: NonNullable<Json> } = {}
+    if (dados.apelido !== undefined) {
+      // nome da conta na troca de contas ("Pessoal", "Família")
+      const atual = (sessao.perfil.config && typeof sessao.perfil.config === 'object' && !Array.isArray(sessao.perfil.config)) ? sessao.perfil.config : {}
+      p.config = { ...atual, apelido: texto(dados.apelido ?? '', 24) || null }
+    }
     if (dados.nome !== undefined) {
       p.nome = texto(dados.nome, 60)
       if (!p.nome) throw new ErroDeUsuario('Informe seu nome.')
@@ -79,10 +85,19 @@ export async function inscreverAvisos(inscricao: { endpoint: string; keys: { p25
     if (typeof ep !== 'string' || !/^https:\/\//.test(ep) || ep.length > 1000) throw new ErroDeUsuario('Inscrição inválida.')
     const { p256dh, auth } = inscricao.keys ?? {}
     if (typeof p256dh !== 'string' || typeof auth !== 'string') throw new ErroDeUsuario('Inscrição inválida.')
-    // mesmo aparelho re-inscrito: troca o dono/chaves
+    // mesmo aparelho re-inscrito nesta conta: troca as chaves (outras contas
+    // do aparelho têm a inscrição delas, que a RLS não deixa mexer aqui)
     await sb.from('push_inscricoes').delete().eq('endpoint', ep)
     ok(await sb.from('push_inscricoes').insert({ user_id: sessao.userId, endpoint: ep, p256dh, auth, aparelho: texto(aparelho, 80) || null }))
     return null
+  })
+}
+
+/** Este aparelho recebe os avisos desta conta? */
+export async function avisosNoAparelho(endpoint: string) {
+  return acao(async (sb) => {
+    const r = ok(await sb.from('push_inscricoes').select('id').eq('endpoint', String(endpoint ?? '')).limit(1))
+    return (r?.length ?? 0) > 0
   })
 }
 

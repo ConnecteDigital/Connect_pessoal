@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { CalendarCheck } from 'lucide-react'
 import { getSessao } from '@/lib/sessao'
 import { carregarInicio } from '@/lib/db/leituras'
@@ -13,6 +12,7 @@ import { Divida } from '@/components/inicio/Divida'
 import { CategoriasDoMes } from '@/components/inicio/Categorias'
 import { GastosDeHoje } from '@/components/inicio/GastosDeHoje'
 import { BotaoFalar } from '@/components/inicio/BotaoFalar'
+import { BotaoConta } from '@/components/inicio/BotaoConta'
 import { LinhaParcela } from '@/components/parcela/LinhaParcela'
 
 function saudacao() {
@@ -22,7 +22,11 @@ function saudacao() {
 
 export default async function Inicio() {
   const [sessao, d] = await Promise.all([getSessao(), carregarInicio()])
-  const nome = sessao?.perfil.nome?.split(' ')[0] ?? ''
+  // "Marcos e Ana" (conta da família) aparece inteiro; nome de uma pessoa, só o primeiro
+  const nomeTodo = sessao?.perfil.nome?.trim() ?? ''
+  const nome = / e /i.test(nomeTodo) ? nomeTodo : nomeTodo.split(' ')[0]
+  const apelidoBruto = (sessao?.perfil.config as { apelido?: unknown } | null)?.apelido
+  const apelido = typeof apelidoBruto === 'string' ? apelidoBruto : null
   const { dia } = partes(d.hoje)
   const mes = nomeMes(d.hoje).split(' ')[0]
   const totalCartoes = d.carteira.reduce((s, c) => s + c.aberta.total + (c.fechada?.em_aberto ?? 0), 0)
@@ -34,14 +38,14 @@ export default async function Inicio() {
       <Revelar ordem={0}>
         <header className="flex items-center justify-between pb-5 pt-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold uppercase tracking-wide text-faint">{diaDaSemana(d.hoje)}, {dia} de {mes}</p>
+            <p className="text-[13px] font-semibold uppercase tracking-wide text-faint">
+              {apelido && <span className="text-primary-ink">{apelido} · </span>}{diaDaSemana(d.hoje)}, {dia} de {mes}
+            </p>
             <h1 className="truncate text-[32px] font-bold leading-tight tracking-[-0.03em]">{saudacao()}{nome ? `, ${nome}` : ''}</h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <BotaoFalar />
-            <Link href="/ajustes" aria-label="Ajustes" className="toque grid size-10 place-items-center rounded-full bg-ink text-[16px] font-semibold text-on-ink">
-              {(nome || sessao?.email || '?').charAt(0).toUpperCase()}
-            </Link>
+            <BotaoConta />
           </div>
         </header>
       </Revelar>

@@ -328,3 +328,16 @@ select pg_temp.check(not has_function_privilege('anon', 'public.criar_compromiss
 select pg_temp.check(not has_function_privilege('authenticated', 'public.avisos_pendentes(date, text)', 'execute'), 'app não lê avisos de todos');
 select pg_temp.check(not has_function_privilege('authenticated', 'public.garantir_recorrencias_todos()', 'execute'), 'app não gera de todos');
 select pg_temp.check(not has_function_privilege('authenticated', 'public.novo_usuario()', 'execute'), 'trigger de cadastro fechado');
+
+-- ---------- mesmo iPhone com duas contas (troca de conta) ---------------------------------------
+reset role;
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+insert into public.push_inscricoes (endpoint, p256dh, auth) values ('https://push.apple.com/aparelho-1', 'k', 'a');
+select pg_temp.falha($$ insert into public.push_inscricoes (endpoint, p256dh, auth) values ('https://push.apple.com/aparelho-1', 'k', 'a') $$, 'mesmo aparelho 2x na mesma conta');
+reset role;
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+insert into public.push_inscricoes (endpoint, p256dh, auth) values ('https://push.apple.com/aparelho-1', 'k', 'a');
+select pg_temp.check((select count(*) from public.push_inscricoes) = 1, 'Marcos só vê a inscrição dele');
+delete from public.push_inscricoes where endpoint = 'https://push.apple.com/aparelho-1';
+reset role;
+select pg_temp.check((select count(*) from public.push_inscricoes where endpoint = 'https://push.apple.com/aparelho-1') = 1, 'apagar a do Marcos não apaga a do Vitor');

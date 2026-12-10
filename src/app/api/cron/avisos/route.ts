@@ -36,16 +36,22 @@ export async function GET(req: Request) {
     porPessoa.set(p.user_id, l)
   }
 
+  // nome da conta ("Família") para quem tem mais de uma conta no mesmo iPhone
+  const { data: perfis } = await sb.from('perfis').select('id, config').in('id', [...porPessoa.keys()])
+  const apelidos = new Map((perfis ?? []).map((p) => [p.id, (p.config as { apelido?: unknown } | null)?.apelido]))
+
   let enviados = 0
   let pessoas = 0
   for (const [userId, contas] of porPessoa) {
-    const msg = textoDoAviso(contas)
-    if (!msg) continue
+    const texto = textoDoAviso(contas)
+    if (!texto) continue
+    const apelido = apelidos.get(userId)
+    const msg = typeof apelido === 'string' && apelido ? { ...texto, titulo: `${apelido} · ${texto.titulo}` } : texto
     const { data: aparelhos } = await sb.from('push_inscricoes').select('id, endpoint, p256dh, auth').eq('user_id', userId)
     if (!aparelhos?.length) continue
     let algum = false
     for (const a of aparelhos) {
-      const r = await enviarPush(a, { ...msg, url: '/agenda', tag: `vencimentos-${hoje}` })
+      const r = await enviarPush(a, { ...msg, url: `/trocar?conta=${userId}&para=/agenda`, tag: `vencimentos-${userId}-${hoje}` })
       if (r === 'ok') { algum = true; enviados++ }
       if (r === 'expirada') await sb.from('push_inscricoes').delete().eq('id', a.id)
     }
