@@ -2,6 +2,7 @@ import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { fimMes, hojeBrasil, inicioMes, somarDias, somarMeses, type Iso } from '@/lib/domain/datas'
 import type { Cartao, Categoria, CompromissoView, Fatura, GastoCategoria, MesBalanco, ParcelaView, ResumoMes } from '@/lib/types'
+import { resumoCartao, type FaturaBase, type ResumoCartao } from '@/lib/domain/carteira'
 
 /**
  * Leituras de cada tela (server components). Tudo passa pela RLS: cada
@@ -31,34 +32,69 @@ export const cartoes = cache(async (incluirArquivados = false): Promise<Cartao[]
   return data ?? []
 })
 
+// ---------- Carteira (cartões + faturas) ------------------------------------------
+
+export async function carregarCarteira(hoje: Iso = hojeBrasil()): Promise<ResumoCartao[]> {
+  const sb = await createClient()
+  const [k, f] = await Promise.all([
+    sb.from('cartoes').select('*').eq('arquivado', false).order('criado_em'),
+    // faturas de 3 meses atrás em diante (as antigas em aberto + todas as futuras)
+    sb.from('v_faturas').select('*').gte('vencimento', somarMeses(inicioMes(hoje), -3)).order('vencimento'),
+  ])
+  log('carteira', k.error ?? f.error)
+  const faturas = (f.data ?? []) as FaturaBase[]
+  return (k.data ?? []).map((c) => resumoCartao({ ...c, limite: c.limite == null ? null : Number(c.limite) }, faturas, hoje))
+}
+
 // ---------- Início ------------------------------------------------------------
 
 export interface DadosInicio {
+  hoje: Iso
   resumo: ResumoMes | null
-  /** atrasadas + vencem nos próximos 7 dias (saídas e entradas em aberto) */
+  /** todas as parcelas do mês (régua do mês) */
+  doMes: ParcelaView[]
+  /** atrasadas + vencem nos próximos 7 dias (em aberto) */
   proximas: ParcelaView[]
-  /** gastos de hoje (compras com data de hoje) */
+  /** gastos feitos hoje (inclusive no cartão) */
   gastosDeHoje: ParcelaView[]
   categoriasDoMes: GastoCategoria[]
+  carteira: ResumoCartao[]
+  /** dívida no fim de cada mês, deste mês até daqui a 11 */
+  dividaPrevista: { mes: Iso; divida: number }[]
+  /** quando termina a última parcela */
+  dividaTerminaEm: Iso | null
 }
 
 export async function carregarInicio(hoje: Iso = hojeBrasil()): Promise<DadosInicio> {
   const sb = await createClient()
-  const [resumo, proximas, deHoje, cats] = await Promise.all([
-    sb.rpc('resumo_mes', { p_mes: hoje }),
-    sb.from('v_parcelas').select('*').is('pago_em', null).lte('vencimento', somarDias(hoje, 7)).order('vencimento').limit(50),
-    sb.from('v_parcelas').select('*').eq('data_compra', hoje).eq('natureza', 'saida').order('descricao').limit(50),
+  // resumo primeiro: ele completa as contas fixas antes das outras leituras
+  const resumo = await sb.rpc('resumo_mes', { p_mes: hoje })
+  const [doMes, proximas, deHoje, cats, carteira, previsao, fim] = await Promise.all([
+    sb.from('v_parcelas').select('*').gte('vencimento', inicioMes(hoje)).lte('vencimento', fimMes(hoje)).order('vencimento'),
+    sb.from('v_parcelas').select('*').is('pago_em', null).lte('vencimento', somarDias(hoje, 7)).order('vencimento').limit(40),
+    sb.from('v_parcelas').select('*').eq('data_compra', hoje).eq('natureza', 'saida').order('valor', { ascending: false }).limit(40),
     sb.rpc('gastos_por_categoria', { p_inicio: inicioMes(hoje), p_fim: fimMes(hoje) }),
+    carregarCarteira(hoje),
+    sb.rpc('balanco_mensal', { p_ate: somarMeses(hoje, 11), p_meses: 12 }),
+    sb.from('v_compromissos').select('termina_em').eq('tipo', 'parcelada').eq('situacao', 'ativa')
+      .order('termina_em', { ascending: false }).limit(1).maybeSingle(),
   ])
   log('inicio/resumo', resumo.error)
-  log('inicio/proximas', proximas.error)
-  log('inicio/hoje', deHoje.error)
-  log('inicio/categorias', cats.error)
+  log('inicio/mes', doMes.error ?? proximas.error ?? deHoje.error)
+  log('inicio/categorias', cats.error ?? previsao.error ?? fim.error)
+  // compra parcelada aparece uma vez em "hoje" (a 1ª parcela, com o total da compra na tela)
+  const vistos = new Set<string>()
+  const gastosDeHoje = ((deHoje.data ?? []) as ParcelaView[]).filter((p) => !vistos.has(p.compromisso_id) && vistos.add(p.compromisso_id))
   return {
+    hoje,
     resumo: (resumo.data as unknown as ResumoMes) ?? null,
+    doMes: (doMes.data ?? []) as ParcelaView[],
     proximas: (proximas.data ?? []) as ParcelaView[],
-    gastosDeHoje: ((deHoje.data ?? []) as ParcelaView[]).filter((p) => p.numero === 1 || p.tipo !== 'parcelada'),
+    gastosDeHoje,
     categoriasDoMes: cats.data ?? [],
+    carteira,
+    dividaPrevista: (previsao.data ?? []).map((m) => ({ mes: m.mes, divida: Number(m.divida_fim_mes) })),
+    dividaTerminaEm: (fim.data?.termina_em as Iso | undefined) ?? null,
   }
 }
 

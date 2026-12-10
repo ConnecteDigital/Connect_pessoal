@@ -55,7 +55,24 @@ src/app/actions/       server actions (sempre checam login)
 src/app/api/ia/lancamento   áudio/texto → lançamentos sugeridos (Gemini)
 src/app/api/cron/avisos     rotina diária: estende fixas + notificação de vencimento
 public/sw.js           service worker das notificações
+src/app/(app)/         telas com login: início, agenda, contas, cartoes/[id], balanco, ajustes
+src/app/login          entrar / esqueci a senha       src/app/nova-senha  senha nova pelo link
+src/components/        shell (abas, abertura, lançar), carteira (cartões Wallet), gráficos SVG, ui
 ```
+
+## Telas
+
+- **Início**: quanto sobra no mês (entra × sai, pago / falta / sobra), cartões empilhados como no Wallet
+  (fatura aberta e fechada de cada um, pagar fatura), régua do mês dia a dia, próximos 7 dias com
+  "pagar" num toque (com desfazer), gastos de hoje (inclusive no cartão), dívida total e como ela cai,
+  categorias do mês. Abertura animada uma vez por sessão.
+- **+ (Lançar)**: gasto/entrada, uma vez / parcelado / todo mês, cartão ou Pix/dinheiro…, categoria,
+  prévia das parcelas e da fatura. Microfone: fala → Gemini entende → confere → salva.
+- **Agenda**: calendário com pontinhos e as contas dia a dia. **Contas**: fixas, parceladas
+  (progresso, quitar), entradas; detalhe com editar/encerrar/apagar. **Cartão**: faturas mês a mês.
+- **Balanço**: sobrou/faltou, comparação com o mês anterior, dívida que caiu, últimos meses,
+  fixas × parcelas × dia a dia, categorias, maiores gastos e previsão. **Ajustes**: nome, avisos,
+  cartões (com cor), categorias, tema claro/escuro, sair.
 
 ## Rodar
 

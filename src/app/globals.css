@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+/* =====================================================================
+   Connect Controle · Finanças pessoais — identidade visual
+   Família Connect (laranja de ação + "tinta" preta), vestida de iPhone:
+   fonte do sistema (SF Pro), números em SF Pro Rounded, folhas brancas
+   sobre fundo quente, barra de abas de vidro flutuando.
+   Escuro = preto de verdade (tela OLED do iPhone).
+   Tema: <html data-theme="light|dark"> (script em layout.tsx).
+   ===================================================================== */
+
+:root {
+  --background: #f2f1ee;
+  --surface: #ffffff;
+  --surface-2: #f7f6f3;
+  --chip: #ecebe7;
+  --foreground: #141210;
+  --foreground-soft: #6f695f;
+  --foreground-faint: #a7a197;
+  --border: rgba(20, 18, 16, 0.07);
+  --border-strong: rgba(20, 18, 16, 0.14);
+
+  --primary: #f97316;
+  --primary-dark: #ea580c;
+  --primary-ink: #c2410c;
+  --primary-soft: rgba(249, 115, 22, 0.12);
+  --on-primary: #ffffff;
+
+  --ink: #141210;
+  --on-ink: #ffffff;
+
+  --positive: #15803d;
+  --positive-soft: rgba(21, 128, 61, 0.1);
+  --negative: #e11d48;
+  --negative-soft: rgba(225, 29, 72, 0.09);
+  --warning: #b45309;
+
+  --vidro: rgba(255, 255, 255, 0.72);
+  --vidro-borda: rgba(255, 255, 255, 0.9);
+  --sombra: 0 1px 2px rgba(20, 18, 16, 0.04), 0 12px 32px -20px rgba(20, 18, 16, 0.22);
+  --sombra-flutua: 0 18px 50px -18px rgba(20, 18, 16, 0.38), 0 2px 8px rgba(20, 18, 16, 0.06);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --background: #000000;
+  --surface: #121113;
+  --surface-2: #1b1a1d;
+  --chip: #232226;
+  --foreground: #f5f3ef;
+  --foreground-soft: #a29d94;
+  --foreground-faint: #66625b;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  --primary-ink: #fb923c;
+  --primary-soft: rgba(249, 115, 22, 0.16);
+
+  --ink: #f5f3ef;
+  --on-ink: #000000;
+
+  --positive: #4ade80;
+  --positive-soft: rgba(74, 222, 128, 0.12);
+  --negative: #fb7185;
+  --negative-soft: rgba(251, 113, 133, 0.12);
+  --warning: #fbbf24;
+
+  --vidro: rgba(30, 29, 33, 0.66);
+  --vidro-borda: rgba(255, 255, 255, 0.12);
+  --sombra: 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --sombra-flutua: 0 24px 60px -20px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-chip: var(--chip);
+  --color-fg: var(--foreground);
+  --color-soft: var(--foreground-soft);
+  --color-faint: var(--foreground-faint);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-dark: var(--primary-dark);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary: var(--on-primary);
+  --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-warning: var(--warning);
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  --font-num: ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --shadow-sombra: var(--sombra);
+  --shadow-flutua: var(--sombra-flutua);
+  --radius-folha: 24px;
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html {
+  background: var(--background);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+  min-height: 100dvh;
+}
+
+/* números de dinheiro: SF Pro Rounded, algarismos da mesma largura */
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* área segura do iPhone (notch / Dynamic Island / barra de gestos) */
+.pt-seguro { padding-top: max(env(safe-area-inset-top), 12px); }
+.pb-abas { padding-bottom: calc(env(safe-area-inset-bottom) + 104px); }
+.pb-seguro { padding-bottom: max(env(safe-area-inset-bottom), 16px); }
+
+/* folha: o cartão branco padrão */
+.folha {
+  background: var(--surface);
+  border-radius: var(--radius-folha);
+  box-shadow: var(--sombra);
+}
+
+/* vidro (barra de abas, cabeçalho rolado) */
+.vidro {
+  background: var(--vidro);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+}
+
+/* toque: encolhe de leve, como um botão do iOS */
+.toque {
+  transition: transform 160ms var(--ease-ios), opacity 160ms;
+}
+.toque:active { transform: scale(0.97); opacity: 0.85; }
+
+button, a { touch-action: manipulation; }
+input, select, textarea { font-size: 16px; } /* < 16px faz o iPhone dar zoom */
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* brilho que atravessa o cartão de crédito */
+@keyframes brilho {
+  0% { transform: translateX(-120%) rotate(18deg); }
+  55%, 100% { transform: translateX(260%) rotate(18deg); }
+}
+.cartao-brilho::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  left: 0;
+  width: 38%;
+  height: 180%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  animation: brilho 6s var(--ease-ios) infinite;
+  animation-delay: var(--atraso-brilho, 1.2s);
+  pointer-events: none;
+}
+
+/* esqueleto de carregamento */
+@keyframes respira { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.esqueleto { background: var(--chip); border-radius: 14px; animation: respira 1.4s ease-in-out infinite; }
+
+.sem-barra::-webkit-scrollbar { display: none; }
+.sem-barra { scrollbar-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cartao-brilho::after, .esqueleto { animation: none; }
+  .toque { transition: none; }
+}
+
+/* abertura: some na hora se já foi vista nesta sessão (script no <head>) */
+html[data-intro="visto"] .abertura { display: none; }

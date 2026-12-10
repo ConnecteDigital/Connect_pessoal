@@ -175,3 +175,29 @@ describe('aviso de vencimento', () => {
     expect(textoDoAviso([])).toBeNull()
   })
 })
+
+import { proximoFechamento, resumoCartao } from './carteira'
+describe('carteira', () => {
+  const nubank = { id: 'n', nome: 'Nubank', final: '4521', cor: '#6d28d9', dia_fechamento: 25, dia_vencimento: 5, limite: 8000 }
+  it('próximo fechamento', () => {
+    expect(proximoFechamento(25, '2026-12-10')).toBe('2026-12-25')
+    expect(proximoFechamento(25, '2026-12-25')).toBe('2027-01-25')
+  })
+  it('fatura aberta, fechada a pagar e limite', () => {
+    const r = resumoCartao(nubank, [
+      { cartao_id: 'n', vencimento: '2026-12-05', fechamento: '2026-11-25', total: 400, em_aberto: 400, itens: 2, paga: false },
+      { cartao_id: 'n', vencimento: '2027-01-05', fechamento: '2026-12-25', total: 340, em_aberto: 340, itens: 3, paga: false },
+      { cartao_id: 'n', vencimento: '2027-02-05', fechamento: '2027-01-25', total: 330, em_aberto: 330, itens: 1, paga: false },
+      { cartao_id: 'x', vencimento: '2027-01-05', fechamento: '2026-12-25', total: 999, em_aberto: 999, itens: 1, paga: false },
+    ], '2026-12-10')
+    expect(r.fechada?.vencimento).toBe('2026-12-05')
+    expect(r.aberta.vencimento).toBe('2027-01-05')
+    expect(r.comprometido).toBe(1070)
+    expect(r.disponivel).toBe(6930)
+  })
+  it('cartão sem compras no ciclo', () => {
+    const r = resumoCartao(nubank, [], '2026-12-26')
+    expect(r.aberta).toMatchObject({ total: 0, fechamento: '2027-01-25', vencimento: '2027-02-05' })
+    expect(r.fechada).toBeNull()
+  })
+})

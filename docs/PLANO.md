@@ -3,7 +3,7 @@
 App de **gestão financeira pessoal**, feito para celular (iPhone), para os donos dos apps de
 refrigeração (Eletromark e Rodrigues) e, depois, para vender a outras pessoas.
 
-> Status: **back-end pronto** (banco + servidor). Próximo: telas (front). Detalhes técnicos no README.
+> Status: **back-end e telas prontos**. Próximo: publicar na Vercel e ligar Gemini + avisos. Detalhes técnicos no README.
 
 ## Decisões já tomadas
 
@@ -77,7 +77,7 @@ lucide-react · motion · Vitest · Vercel (região `gru1`), Supabase em `sa-eas
 - [x] Banco: migrations 0001–0005 aplicadas e testadas (local + teste no banco real, desfeito).
 - [x] Cadastro aberto desligado; senha mínima 8.
 - [x] Servidor: leituras, server actions, IA de áudio (rota), cron de avisos, service worker.
-- [ ] Front: login, início, agenda, lançar (com áudio), contas, cartões, balanço, ajustes, PWA (manifest/ícones).
+- [x] Front: login, início (cartões estilo Wallet + abertura animada), agenda, lançar (com áudio), contas, cartões, balanço, ajustes, PWA (manifest/ícones).
 - [ ] Reconectar a Vercel e criar o projeto (variáveis do .env.example, chaves VAPID, CRON_SECRET).
 - [ ] Chave `GEMINI_API_KEY` (Google Cloud) na Vercel.
 - [ ] Fase 2: WhatsApp (Meta Cloud API) — confirmar se o número conciliado pode ser usado.
