@@ -42,6 +42,7 @@ export const ESQUEMA_IA = {
           dia_vencimento: i('Dia do mês em que vence (1 a 31), se foi dito.'),
           categoria: s('Uma das categorias da lista, escrita igual.'),
           cartao: s('Nome do cartão de crédito da lista, se a compra foi no cartão.'),
+          conta: s('Entrada: nome da conta/empresa da lista onde o dinheiro caiu, se foi dito.'),
           forma_pagamento: { type: 'string', enum: [...FORMAS_PAGAMENTO], description: 'Como pagou, se foi dito.' },
           pago: { type: 'boolean', description: 'true se o gasto único já foi pago (ex.: "gastei", "paguei").' },
           observacao: s('Detalhe útil que não coube nos outros campos.'),
@@ -54,7 +55,7 @@ export const ESQUEMA_IA = {
   required: ['lancamentos'],
 }
 
-export function instrucaoIA(hoje: Iso, categorias: CategoriaIA[], cartoes: CartaoIA[]): string {
+export function instrucaoIA(hoje: Iso, categorias: CategoriaIA[], cartoes: CartaoIA[], contas: CartaoIA[] = []): string {
   const saidas = categorias.filter((c) => c.natureza === 'saida').map((c) => c.nome)
   const entradas = categorias.filter((c) => c.natureza === 'entrada').map((c) => c.nome)
   return [
@@ -64,6 +65,7 @@ export function instrucaoIA(hoje: Iso, categorias: CategoriaIA[], cartoes: Carta
     `Categorias de gasto: ${saidas.join(', ')}.`,
     `Categorias de entrada: ${entradas.join(', ')}.`,
     cartoes.length ? `Cartões de crédito dela: ${cartoes.map((c) => c.nome).join(', ')}.` : 'Ela não tem cartão cadastrado.',
+    ...(contas.length ? [`Contas/empresas onde ela recebe: ${contas.map((c) => c.nome).join(', ')}. Se disser em qual caiu a entrada ("caiu na conta da X", "pix no CNPJ da X"), preencha conta.`] : []),
     'Regras:',
     '- Use SÓ o que foi dito. Não invente valor, data nem parcela.',
     '- "em 10x", "parcelei em 10", "financiamento de 48 meses" = parcelada. Diga se o valor falado é da parcela (valor) ou o total (valor_total). "10x de 240" = valor 240; "2.400 em 10x" = valor_total 2400.',
@@ -112,7 +114,7 @@ const inteiroOuNull = (v: unknown) => (typeof v === 'number' && Number.isInteger
 /** Sugestão da IA → lançamentos prontos para a tela conferir (ids no lugar dos nomes). */
 export function sugestoesDaIA(
   dados: unknown,
-  ctx: { hoje: Iso; categorias: CategoriaIA[]; cartoes: CartaoIA[] },
+  ctx: { hoje: Iso; categorias: CategoriaIA[]; cartoes: CartaoIA[]; contas?: CartaoIA[] },
 ): { lancamentos: NovoLancamento[]; resumo: string | null } {
   const d = (dados ?? {}) as { lancamentos?: unknown; resumo?: unknown }
   const itens = Array.isArray(d.lancamentos) ? d.lancamentos.slice(0, MAX_LANCAMENTOS_IA) : []
@@ -131,6 +133,7 @@ export function sugestoesDaIA(
       ?? cats.find((c) => /^outr/i.test(c.nome))
       ?? null
     const cartao = natureza === 'saida' ? acharPorNome(ctx.cartoes, x.cartao) : null
+    const conta = natureza === 'entrada' ? acharPorNome(ctx.contas ?? [], x.conta) : null
     const forma = FORMAS_PAGAMENTO.find((f) => f === x.forma_pagamento) ?? null
     const dia = inteiroOuNull(x.dia_vencimento)
     let numParcelas = inteiroOuNull(x.num_parcelas)
@@ -150,6 +153,7 @@ export function sugestoesDaIA(
       dia_vencimento: dia != null && dia >= 1 && dia <= 31 ? dia : null,
       categoria_id: categoria?.id ?? null,
       cartao_id: cartao?.id ?? null,
+      conta_recebimento_id: conta?.id ?? null,
       forma_pagamento: cartao ? 'credito' : (forma as FormaPagamento | null),
       observacao: typeof x.observacao === 'string' ? x.observacao.trim().slice(0, 500) || null : null,
       pago: tipoFinal === 'unica' && x.pago === true && !cartao,

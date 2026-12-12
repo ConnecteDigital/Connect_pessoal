@@ -1,8 +1,9 @@
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { fimMes, hojeBrasil, inicioMes, somarDias, somarMeses, type Iso } from '@/lib/domain/datas'
-import type { Cartao, Categoria, CompromissoView, Fatura, GastoCategoria, MesBalanco, ParcelaView, ResumoMes } from '@/lib/types'
+import type { Cartao, Categoria, ContaRecebimento, CompromissoView, Fatura, GastoCategoria, MesBalanco, ParcelaView, ResumoMes } from '@/lib/types'
 import { resumoCartao, type FaturaBase, type ResumoCartao } from '@/lib/domain/carteira'
+import { usoDasContas, type UsoConta } from '@/lib/domain/recebimento'
 
 /**
  * Leituras de cada tela (server components). Tudo passa pela RLS: cada
@@ -31,6 +32,46 @@ export const cartoes = cache(async (incluirArquivados = false): Promise<Cartao[]
   log('cartoes', error)
   return data ?? []
 })
+
+export const contasRecebimento = cache(async (incluirArquivadas = false): Promise<ContaRecebimento[]> => {
+  const sb = await createClient()
+  let q = sb.from('contas_recebimento').select('*').order('ordem').order('nome')
+  if (!incluirArquivadas) q = q.eq('arquivada', false)
+  const { data, error } = await q
+  log('contas_recebimento', error)
+  return (data ?? []).map((c) => ({ ...c, limite_mensal: c.limite_mensal == null ? null : Number(c.limite_mensal) }))
+})
+
+// ---------- Entradas (por mês e por conta/CNPJ) -------------------------------------
+
+/**
+ * Entradas que caíram ou vão cair no mês (pelo dia que caiu; se ainda não
+ * caiu, pelo previsto).
+ */
+export async function entradasDoMes(mes: Iso): Promise<ParcelaView[]> {
+  const sb = await createClient()
+  const m0 = inicioMes(mes)
+  const m1 = fimMes(mes)
+  const { data, error } = await sb.from('v_parcelas').select('*').eq('natureza', 'entrada')
+    .or(`and(pago_em.gte.${m0},pago_em.lte.${m1}),and(pago_em.is.null,vencimento.gte.${m0},vencimento.lte.${m1})`)
+    .order('vencimento', { ascending: false })
+  log('entradas', error)
+  return (data ?? []) as ParcelaView[]
+}
+
+/** Quanto entrou em cada conta/CNPJ no mês (e no ano até o mês). */
+export async function usoDasContasNoMes(mes: Iso = hojeBrasil(), incluirArquivadas = false): Promise<UsoConta[]> {
+  const sb = await createClient()
+  const contas = await contasRecebimento(incluirArquivadas)
+  if (!contas.length) return []
+  const y0 = `${mes.slice(0, 4)}-01-01`
+  const m1 = fimMes(mes)
+  const { data, error } = await sb.from('v_parcelas').select('conta_recebimento_id, vencimento, pago_em, valor_efetivo')
+    .eq('natureza', 'entrada').not('conta_recebimento_id', 'is', null)
+    .or(`and(pago_em.gte.${y0},pago_em.lte.${m1}),and(pago_em.is.null,vencimento.gte.${y0},vencimento.lte.${m1})`)
+  log('uso_contas', error)
+  return usoDasContas(contas, (data ?? []).map((e) => ({ ...e, valor_efetivo: Number(e.valor_efetivo) })) as never, mes)
+}
 
 // ---------- Carteira (cartões + faturas) ------------------------------------------
 

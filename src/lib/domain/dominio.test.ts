@@ -4,6 +4,7 @@ import { lerValor, reais } from './dinheiro'
 import { simularParcelas, vencimentoFatura } from './parcelas'
 import { validarLancamento } from './lancamento'
 import { sugestoesDaIA, textoDaResposta } from './ia-lancamento'
+import { contaSugerida, formatarDocumento, passaDoLimite, usoDasContas, type ContaBase } from './recebimento'
 
 const C1 = '00000000-0000-0000-0000-0000000000c1'
 const C2 = '00000000-0000-0000-0000-0000000000c2'
@@ -199,5 +200,49 @@ describe('carteira', () => {
     const r = resumoCartao(nubank, [], '2026-12-26')
     expect(r.aberta).toMatchObject({ total: 0, fechamento: '2027-01-25', vencimento: '2027-02-05' })
     expect(r.fechada).toBeNull()
+  })
+})
+
+describe('entradas por conta (CNPJ)', () => {
+  const conta = (id: string, ordem: number, limite: number | null): ContaBase =>
+    ({ id, nome: `Empresa ${ordem}`, banco: null, documento: null, limite_mensal: limite, cor: '#000000', ordem, arquivada: false })
+  const contas = [conta(C2, 2, 15000), conta(C1, 1, 15000), conta(C3, 3, 15000)]
+  const entradas = [
+    { conta_recebimento_id: C1, vencimento: '2026-12-05', pago_em: '2026-12-05', valor_efetivo: 9000 },
+    { conta_recebimento_id: C1, vencimento: '2026-12-20', pago_em: null, valor_efetivo: 6000 },
+    // caiu em dezembro mas estava previsto para novembro
+    { conta_recebimento_id: C2, vencimento: '2026-11-28', pago_em: '2026-12-02', valor_efetivo: 13000 },
+    { conta_recebimento_id: C2, vencimento: '2026-11-10', pago_em: '2026-11-10', valor_efetivo: 4000 },
+    { conta_recebimento_id: null, vencimento: '2026-12-01', pago_em: '2026-12-01', valor_efetivo: 500 },
+  ]
+  const usos = usoDasContas(contas, entradas, '2026-12-10')
+
+  it('soma por conta no mês em que caiu, na ordem do cadastro', () => {
+    expect(usos.map((u) => u.id)).toEqual([C1, C2, C3])
+    expect(usos[0]).toMatchObject({ recebido: 9000, previsto: 15000, folga: 0, situacao: 'batido' })
+    expect(usos[1]).toMatchObject({ recebido: 13000, previsto: 13000, folga: 2000, situacao: 'perto', ano: 17000 })
+    expect(usos[2]).toMatchObject({ previsto: 0, situacao: 'livre' })
+  })
+  it('sugere a primeira com folga', () => {
+    expect(contaSugerida(usos)?.id).toBe(C2)
+    expect(passaDoLimite(usos[1], 2500)).toBe(500)
+    expect(passaDoLimite(usos[1], 1500)).toBe(0)
+  })
+  it('sem limite cadastrado não sugere', () => {
+    expect(contaSugerida(usoDasContas([conta(C1, 1, null)], [], '2026-12-10'))).toBeNull()
+  })
+  it('formata CNPJ e CPF', () => {
+    expect(formatarDocumento('12345678000190')).toBe('12.345.678/0001-90')
+    expect(formatarDocumento('12345678901')).toBe('123.456.789-01')
+  })
+  it('entrada guarda a conta; gasto não', () => {
+    const e = validarLancamento({ natureza: 'entrada', tipo: 'unica', descricao: 'Pix', valor: 10, conta_recebimento_id: C1 })
+    expect(e.ok && e.dados.conta_recebimento_id).toBe(C1)
+    const g = validarLancamento({ natureza: 'saida', tipo: 'unica', descricao: 'x', valor: 10, conta_recebimento_id: C1 })
+    expect(g.ok && g.dados.conta_recebimento_id).toBeNull()
+  })
+  it('conta fixa aceita "já paguei"', () => {
+    const f = validarLancamento({ tipo: 'fixa', descricao: 'Internet', valor: 100, pago: true })
+    expect(f.ok && f.dados.pago).toBe(true)
   })
 })

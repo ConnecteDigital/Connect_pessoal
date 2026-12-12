@@ -32,9 +32,11 @@ export interface NovoLancamento {
   dia_vencimento?: number | null
   categoria_id?: string | null
   cartao_id?: string | null
+  /** entrada: em qual conta/CNPJ caiu */
+  conta_recebimento_id?: string | null
   forma_pagamento?: FormaPagamento | null
   observacao?: string | null
-  /** gasto único já pago na data da compra */
+  /** único: já pago na data. Todo mês: as que já venceram (até hoje) ficam pagas */
   pago?: boolean
   origem?: 'manual' | 'ia'
 }
@@ -95,6 +97,8 @@ export function validarLancamento(entrada: unknown): Resultado {
   }
   const cartao = (e.cartao_id as string) || null
   if (cartao && natureza === 'entrada') return { ok: false, erro: 'Entrada não vai no cartão.' }
+  const conta = (e.conta_recebimento_id as string) || null
+  if (conta && !UUID.test(conta)) return { ok: false, erro: 'Conta inválida.' }
 
   const forma = FORMAS_PAGAMENTO.find((f) => f === e.forma_pagamento) ?? null
   const obs = typeof e.observacao === 'string' ? e.observacao.trim().slice(0, 500) || null : null
@@ -114,9 +118,10 @@ export function validarLancamento(entrada: unknown): Resultado {
       dia_vencimento: dia,
       categoria_id: (e.categoria_id as string) || null,
       cartao_id: cartao,
+      conta_recebimento_id: natureza === 'entrada' ? conta : null,
       forma_pagamento: cartao ? 'credito' : forma,
       observacao: obs,
-      pago: tipo === 'unica' && e.pago === true,
+      pago: e.pago === true && !cartao,
       origem: e.origem === 'ia' ? 'ia' : 'manual',
     },
   }

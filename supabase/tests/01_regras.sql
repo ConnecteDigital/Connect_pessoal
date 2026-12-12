@@ -341,3 +341,97 @@ select pg_temp.check((select count(*) from public.push_inscricoes) = 1, 'Marcos 
 delete from public.push_inscricoes where endpoint = 'https://push.apple.com/aparelho-1';
 reset role;
 select pg_temp.check((select count(*) from public.push_inscricoes where endpoint = 'https://push.apple.com/aparelho-1') = 1, 'apagar a do Marcos não apaga a do Vitor');
+
+-- ---------- entradas por conta (CNPJ) ------------------------------------------------------------
+reset role;
+set app.hoje = '2026-12-10';
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+insert into public.contas_recebimento (nome, banco, documento, limite_mensal, ordem)
+values ('Empresa A', 'Inter', '12345678000190', 15000, 1), ('Empresa B', 'Itaú', null, 15000, 2);
+select pg_temp.falha($$ insert into public.contas_recebimento (nome, documento) values ('Ruim', '123') $$, 'CNPJ com número errado');
+select pg_temp.falha($$ insert into public.contas_recebimento (nome) values ('empresa a') $$, 'nome repetido');
+do $$
+declare
+  a uuid := (select id from public.contas_recebimento where nome = 'Empresa A');
+  c public.compromissos;
+begin
+  c := public.criar_compromisso(jsonb_build_object('natureza', 'entrada', 'descricao', 'Pix cliente', 'valor', 9000,
+         'data_compra', '2026-12-05', 'conta_recebimento_id', a, 'pago', true));
+  perform pg_temp.check(c.conta_recebimento_id = a, 'entrada guarda a conta');
+  perform pg_temp.check((select conta_recebimento from public.v_parcelas where compromisso_id = c.id) = 'Empresa A', 'view mostra a conta');
+  perform pg_temp.check((select conta_recebimento from public.v_compromissos where id = c.id) = 'Empresa A', 'v_compromissos mostra a conta');
+  perform pg_temp.check((select pago_em from public.parcelas where compromisso_id = c.id) = '2026-12-05', 'entrada recebida');
+  -- trocar de conta
+  c := public.alterar_compromisso(c.id, jsonb_build_object('conta_recebimento_id', (select id from public.contas_recebimento where nome = 'Empresa B')));
+  perform pg_temp.check((select nome from public.contas_recebimento where id = c.conta_recebimento_id) = 'Empresa B', 'troca a conta da entrada');
+  c := public.alterar_compromisso(c.id, '{"conta_recebimento_id": ""}');
+  perform pg_temp.check(c.conta_recebimento_id is null, 'tira a conta');
+end $$;
+-- gasto não vai para conta de recebimento
+select pg_temp.falha($$ select public.criar_compromisso(jsonb_build_object('descricao', 'x', 'valor', 10,
+  'conta_recebimento_id', (select id from public.contas_recebimento where nome = 'Empresa A'))) $$, 'gasto com conta de recebimento');
+reset role;
+-- Marcos não usa a conta do Vitor
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.check((select count(*) from public.contas_recebimento) = 0, 'Marcos não vê as contas do Vitor');
+reset role;
+select set_config('teste.conta_a', (select id::text from public.contas_recebimento where nome = 'Empresa A'), false);
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.falha(format($$ select public.criar_compromisso(jsonb_build_object('natureza', 'entrada', 'descricao', 'x', 'valor', 10, 'conta_recebimento_id', %L)) $$,
+  current_setting('teste.conta_a')), 'usar conta de outra pessoa');
+reset role;
+
+-- ---------- conta fixa nova que já venceu este mês: "já paguei" ------------------------------------
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+do $$
+declare c public.compromissos;
+begin
+  c := public.criar_compromisso('{"tipo": "fixa", "descricao": "Internet", "valor": 100, "primeiro_vencimento": "2026-12-01", "pago": true}');
+  perform pg_temp.check((select pago_em from public.parcelas where compromisso_id = c.id and numero = 1) = '2026-12-01', 'a de dezembro (venceu dia 1) fica paga');
+  perform pg_temp.check((select count(*) from public.parcelas where compromisso_id = c.id and pago_em is not null) = 1, 'as próximas continuam em aberto');
+  c := public.criar_compromisso('{"tipo": "fixa", "descricao": "Celular", "valor": 50, "primeiro_vencimento": "2026-12-01"}');
+  perform pg_temp.check((select situacao from public.v_parcelas where compromisso_id = c.id and numero = 1) = 'atrasada', 'sem "pago" fica atrasada');
+  -- pagar várias de uma vez, no dia de cada vencimento
+  perform pg_temp.check(public.pagar_parcelas(array(select id from public.parcelas where compromisso_id = c.id and numero = 1), true) = 1, 'paga as atrasadas');
+  perform pg_temp.check((select pago_em from public.parcelas where compromisso_id = c.id and numero = 1) = '2026-12-01', 'pagas no vencimento');
+end $$;
+reset role;
+-- Vitor não paga parcela do Marcos
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.check(public.pagar_parcelas(array(select id from public.parcelas), false) >= 0, 'roda só no que é dele');
+reset role;
+select pg_temp.check((select count(*) from public.parcelas p join public.compromissos c on c.id = p.compromisso_id
+  where c.descricao = 'Celular' and p.numero = 2 and p.pago_em is null) = 1, 'parcela do Marcos continua em aberto');
+
+-- ---------- fixa com fim vira parcelada --------------------------------------------------------
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+do $$
+declare c public.compromissos;
+begin
+  c := public.criar_compromisso('{"tipo": "fixa", "descricao": "Prestação carro", "valor": 1000, "primeiro_vencimento": "2026-12-15"}');
+  perform public.pagar_parcela((select id from public.parcelas where compromisso_id = c.id and numero = 1));
+  c := public.fixa_para_parcelada(c.id, 26);  -- dez/26 a jan/29
+  perform pg_temp.check(c.tipo = 'parcelada' and c.num_parcelas = 26, 'vira parcelada em 26x');
+  perform pg_temp.check((select count(*) from public.parcelas where compromisso_id = c.id) = 26, 'gera todas as 26');
+  perform pg_temp.check((select max(vencimento) from public.parcelas where compromisso_id = c.id) = '2029-01-15', 'última em jan/2029');
+  perform pg_temp.check((select pago_em is not null from public.parcelas where compromisso_id = c.id and numero = 1), 'a paga continua paga');
+  perform pg_temp.check((select valor_total from public.compromissos where id = c.id) = 26000, 'total do contrato');
+  perform pg_temp.check((select situacao from public.v_compromissos where id = c.id) = 'ativa', 'continua ativa');
+  -- fim antes do que já foi gerado: apaga as sobras em aberto
+  c := public.criar_compromisso('{"tipo": "fixa", "descricao": "Consórcio", "valor": 400, "primeiro_vencimento": "2026-12-15"}');
+  c := public.fixa_para_parcelada(c.id, 3);
+  perform pg_temp.check((select count(*) from public.parcelas where compromisso_id = c.id) = 3, 'encurta para 3');
+end $$;
+select pg_temp.falha($$ select public.fixa_para_parcelada((select id from public.compromissos where descricao = 'Prestação carro'), 10) $$, 'já é parcelada');
+reset role;
+
+-- ---------- parcelado com a 1ª no passado: "já paguei as que venceram" ------------------------------
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+do $$
+declare c public.compromissos;
+begin
+  c := public.criar_compromisso('{"tipo": "parcelada", "descricao": "Moto", "valor": 500, "num_parcelas": 48, "primeiro_vencimento": "2026-10-05", "pago": true}');
+  perform pg_temp.check((select count(*) from public.parcelas where compromisso_id = c.id and pago_em is not null) = 3, 'out, nov e dez pagas');
+  perform pg_temp.check((select count(*) from public.parcelas where compromisso_id = c.id) = 48, '48 parcelas');
+end $$;
+reset role;

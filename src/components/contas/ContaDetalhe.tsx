@@ -4,11 +4,11 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { m } from 'motion/react'
 import { Pencil } from 'lucide-react'
-import type { CompromissoView, ParcelaView } from '@/lib/types'
-import { dataBr, dataCurta, nomeMes, quando, type Iso } from '@/lib/domain/datas'
+import type { CompromissoView, ContaRecebimento, ParcelaView } from '@/lib/types'
+import { dataBr, dataCurta, mesesEntre, nomeMes, quando, somarMeses, type Iso } from '@/lib/domain/datas'
 import { lerValor, reais } from '@/lib/domain/dinheiro'
 import { ROTULO_TIPO } from '@/lib/domain/lancamento'
-import { alterarConta, encerrarConta, excluirConta, quitarConta, reativarConta } from '@/app/actions/lancamentos'
+import { alterarConta, definirFim, encerrarConta, excluirConta, quitarConta, reativarConta } from '@/app/actions/lancamentos'
 import { Cabecalho } from '@/components/ui/Cabecalho'
 import { Revelar } from '@/components/ui/Revelar'
 import { IconeCategoria } from '@/components/ui/IconeCategoria'
@@ -17,10 +17,13 @@ import { Sheet } from '@/components/ui/Sheet'
 import { useToast } from '@/components/ui/Toast'
 import { useApp } from '@/components/shell/AppShell'
 import { LinhaParcela } from '@/components/parcela/LinhaParcela'
+import { IconeConta } from '@/components/recebimento/UsoConta'
 
 type Confirmar = null | 'quitar' | 'encerrar' | 'excluir'
 
-export function ContaDetalhe({ conta: c, parcelas, hoje }: { conta: CompromissoView; parcelas: ParcelaView[]; hoje: Iso }) {
+const ATALHOS_VEZES = [12, 24, 36, 48, 60, 72]
+
+export function ContaDetalhe({ conta: c, parcelas, hoje, contas = [] }: { conta: CompromissoView; parcelas: ParcelaView[]; hoje: Iso; contas?: ContaRecebimento[] }) {
   const router = useRouter()
   const toast = useToast()
   const { pronto } = useApp()
@@ -28,6 +31,7 @@ export function ContaDetalhe({ conta: c, parcelas, hoje }: { conta: CompromissoV
   const [confirmar, setConfirmar] = useState<Confirmar>(null)
   const [editando, setEditando] = useState(false)
   const [todas, setTodas] = useState(false)
+  const [definindoFim, setDefinindoFim] = useState(false)
   const parcelada = c.tipo === 'parcelada'
   const fixa = c.tipo === 'fixa'
   const entrada = c.natureza === 'entrada'
@@ -97,7 +101,7 @@ export function ContaDetalhe({ conta: c, parcelas, hoje }: { conta: CompromissoV
           )}
           <h1 className="mt-4 text-[28px] font-bold leading-tight tracking-[-0.03em]">{c.descricao}</h1>
           <p className="mt-0.5 text-[15px] text-soft">
-            {c.categoria ?? 'Sem categoria'} · {fixa ? (entrada ? 'entra todo mês' : `todo dia ${c.dia_vencimento}`) : ROTULO_TIPO[c.tipo as keyof typeof ROTULO_TIPO]}{c.cartao ? ` · ${c.cartao}` : ''}
+            {c.categoria ?? 'Sem categoria'} · {fixa ? (entrada ? 'entra todo mês' : `todo dia ${c.dia_vencimento}`) : ROTULO_TIPO[c.tipo as keyof typeof ROTULO_TIPO]}{c.cartao ? ` · ${c.cartao}` : ''}{c.conta_recebimento ? ` · ${c.conta_recebimento}` : ''}
           </p>
           <Dinheiro valor={c.valor_parcela} sinal={entrada ? '+' : undefined} className={`mt-3 text-[40px] font-bold tracking-tight ${entrada ? 'text-positive' : ''}`} />
           {parcelada && <p className="text-[14px] text-soft">por parcela · total {reais(c.valor_total)}</p>}
@@ -144,6 +148,9 @@ export function ContaDetalhe({ conta: c, parcelas, hoje }: { conta: CompromissoV
           {parcelada && c.situacao === 'ativa' && !c.cartao_id && (
             <button onClick={() => setConfirmar('quitar')} className="toque folha h-[52px] text-[16px] font-semibold text-primary-ink">Quitar tudo agora</button>
           )}
+          {fixa && !entrada && c.situacao === 'ativa' && (
+            <button onClick={() => setDefinindoFim(true)} className="toque folha h-[52px] text-[16px] font-semibold text-primary-ink">Definir quando termina</button>
+          )}
           {fixa && c.situacao === 'ativa' && (
             <button onClick={() => setConfirmar('encerrar')} className="toque folha h-[52px] text-[16px] font-semibold">{entrada ? 'Parar esta entrada' : 'Encerrar conta (parar de cobrar)'}</button>
           )}
@@ -180,7 +187,12 @@ export function ContaDetalhe({ conta: c, parcelas, hoje }: { conta: CompromissoV
         </p>
       </Sheet>
 
-      <Editar aberto={editando} aoFechar={() => setEditando(false)} c={c} enviando={enviando}
+      {fixa && (
+        <DefinirFim aberto={definindoFim} aoFechar={() => setDefinindoFim(false)} c={c} parcelas={parcelas} enviando={enviando}
+          aoSalvar={(n) => executar(() => definirFim(c.id, n), `Agora são ${n} parcelas`, () => { setDefinindoFim(false); router.refresh() })} />
+      )}
+
+      <Editar aberto={editando} aoFechar={() => setEditando(false)} c={c} contas={contas} enviando={enviando}
         aoSalvar={(campos) => executar(() => alterarConta(c.id, campos), 'Conta atualizada')} />
     </main>
   )
@@ -195,19 +207,23 @@ function Info({ rotulo, valor, destaque = false }: { rotulo: string; valor: Reac
   )
 }
 
-function Editar({ aberto, aoFechar, c, enviando, aoSalvar }: {
+function Editar({ aberto, aoFechar, c, contas, enviando, aoSalvar }: {
   aberto: boolean
   aoFechar: () => void
   c: CompromissoView
+  contas: ContaRecebimento[]
   enviando: boolean
   aoSalvar: (campos: Record<string, unknown>) => void
 }) {
   const [descricao, setDescricao] = useState(c.descricao)
   const [valor, setValor] = useState(String(c.valor_parcela).replace('.', ','))
   const [dia, setDia] = useState(String(c.dia_vencimento ?? ''))
+  const [conta, setConta] = useState<string | null>(c.conta_recebimento_id)
+  const entrada = c.natureza === 'entrada'
 
   const salvar = () => {
     const campos: Record<string, unknown> = {}
+    if (entrada && conta !== c.conta_recebimento_id) campos.conta_recebimento_id = conta ?? ''
     if (descricao.trim() && descricao.trim() !== c.descricao) campos.descricao = descricao.trim()
     const v = lerValor(valor)
     if (v == null || v <= 0) return
@@ -239,7 +255,83 @@ function Editar({ aberto, aoFechar, c, enviando, aoSalvar }: {
           </label>
         )}
       </div>
+      {entrada && contas.length > 0 && (
+        <>
+          <p className="mb-2 mt-5 px-1 text-[13px] font-semibold uppercase tracking-wide text-faint">Caiu em qual conta</p>
+          <div className="folha divide-y divide-line overflow-hidden">
+            {contas.map((k) => (
+              <button key={k.id} onClick={() => setConta(conta === k.id ? null : k.id)} className="toque flex w-full items-center gap-3 px-4 py-2.5 text-left">
+                <IconeConta cor={k.cor} tamanho={34} />
+                <span className="min-w-0 flex-1 truncate text-[16px] font-medium">{k.nome}{k.banco ? <span className="text-soft"> · {k.banco}</span> : null}</span>
+                <span className={`grid size-6 place-items-center rounded-full border-2 ${conta === k.id ? 'border-positive bg-positive' : 'border-line-strong'}`}>
+                  {conta === k.id && <span className="size-2 rounded-full bg-white" />}
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <p className="mt-3 px-1 text-[13px] text-soft">Valor e dia mudam as parcelas em aberto a partir deste mês. As já pagas continuam como estão.</p>
+    </Sheet>
+  )
+}
+
+/** Conta "todo mês" que tem fim (financiamento, consórcio): escolhe o último mês ou quantas vezes. */
+function DefinirFim({ aberto, aoFechar, c, parcelas, enviando, aoSalvar }: {
+  aberto: boolean
+  aoFechar: () => void
+  c: CompromissoView
+  parcelas: ParcelaView[]
+  enviando: boolean
+  aoSalvar: (total: number) => void
+}) {
+  // conta desde a 1ª parcela lançada aqui
+  const primeira = parcelas[0]?.vencimento ?? c.primeiro_vencimento
+  const ultimaPaga = Math.max(0, ...parcelas.filter((p) => p.pago_em).map((p) => p.numero))
+  const [vezes, setVezes] = useState(Math.max(12, ultimaPaga))
+  const ultimo = somarMeses(primeira, vezes - 1)
+  return (
+    <Sheet aberto={aberto} aoFechar={aoFechar} titulo="Quando termina?" rodape={
+      <button disabled={enviando || vezes < Math.max(1, ultimaPaga)} onClick={() => aoSalvar(vezes)} className="toque h-[52px] w-full rounded-[16px] bg-primary text-[17px] font-semibold text-on-primary disabled:opacity-60">
+        {enviando ? 'Salvando…' : `${vezes}x de ${reais(c.valor_parcela)}`}
+      </button>
+    }>
+      <p className="pb-3 pt-1 text-[15px] text-soft">
+        Contando da 1ª, que venceu em {dataCurta(primeira)}. O app lança todas as parcelas até o fim e mostra quanto falta.
+      </p>
+      <div className="folha divide-y divide-line">
+        <label className="flex h-[54px] items-center justify-between gap-3 px-4">
+          <span className="text-[16px]">Última parcela</span>
+          <input
+            type="month"
+            value={ultimo.slice(0, 7)}
+            min={primeira.slice(0, 7)}
+            onChange={(e) => {
+              if (!e.target.value) return
+              const n = mesesEntre(primeira, `${e.target.value}-01`) + 1
+              if (n >= 1 && n <= 480) setVezes(n)
+            }}
+            className="rounded-[9px] bg-chip px-2.5 py-1 text-[16px] font-medium text-fg outline-none"
+          />
+        </label>
+        <div className="flex h-[56px] items-center justify-between gap-3 px-4">
+          <span className="text-[16px]">Quantas vezes</span>
+          <div className="flex items-center gap-1 rounded-full bg-chip p-1">
+            <button onClick={() => setVezes(Math.max(1, vezes - 1))} className="toque grid size-8 place-items-center rounded-full bg-surface text-[18px] font-semibold" aria-label="Menos">−</button>
+            <span className="num min-w-12 text-center text-[17px] font-semibold">{vezes}x</span>
+            <button onClick={() => setVezes(Math.min(480, vezes + 1))} className="toque grid size-8 place-items-center rounded-full bg-surface text-[18px] font-semibold" aria-label="Mais">+</button>
+          </div>
+        </div>
+      </div>
+      <div className="sem-barra -mx-5 mt-3 flex gap-1.5 overflow-x-auto px-5">
+        {ATALHOS_VEZES.map((n) => (
+          <button key={n} onClick={() => setVezes(n)} className={`toque h-8 shrink-0 rounded-full px-3 text-[14px] font-semibold ${vezes === n ? 'bg-ink text-on-ink' : 'bg-chip text-soft'}`}>{n}x</button>
+        ))}
+      </div>
+      <p className="mt-3 px-1 text-[14px] text-soft">
+        Termina em <b className="text-fg">{nomeMes(ultimo)}</b> · total {reais(Number(c.valor_parcela) * vezes)}
+        {ultimaPaga > vezes ? <span className="text-negative"> · já tem {ultimaPaga} pagas</span> : null}
+      </p>
     </Sheet>
   )
 }

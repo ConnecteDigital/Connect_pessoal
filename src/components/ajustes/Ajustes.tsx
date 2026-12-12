@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bell, ChevronRight, LogOut, Moon, Plus, Sun, SunMoon } from 'lucide-react'
 import type { Cartao, Categoria, Perfil } from '@/lib/types'
+import type { ContaBase, UsoConta } from '@/lib/domain/recebimento'
 import type { ResumoCartao } from '@/lib/domain/carteira'
 import { reais } from '@/lib/domain/dinheiro'
 import { avisosNoAparelho, cancelarAvisos, inscreverAvisos, salvarPerfil } from '@/app/actions/cadastros'
@@ -15,14 +16,20 @@ import { useToast } from '@/components/ui/Toast'
 import { Interruptor } from '@/components/lancar/Lancar'
 import { EditorCartao } from './EditorCartao'
 import { EditorCategoria } from './EditorCategoria'
+import { CORES_CONTA, EditorRecebimento } from '@/components/recebimento/EditorRecebimento'
+import { LinhaUsoConta } from '@/components/recebimento/UsoConta'
 
-export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid, novoCartao = false }: {
+export function Ajustes({ perfil, email, cartoes, carteira, categorias, contas, vapid, novoCartao = false, novaConta = false }: {
   perfil: Perfil
   email: string | null
   cartoes: Cartao[]
   carteira: ResumoCartao[]
   categorias: Categoria[]
+  /** contas que recebem (CNPJ), com o uso do mês */
+  contas: UsoConta[]
   vapid: string | null
+  /** veio de Entradas: já abre o cadastro de conta */
+  novaConta?: boolean
   /** veio do "+" dos cartões no Início: já abre o cadastro */
   novoCartao?: boolean
 }) {
@@ -33,12 +40,13 @@ export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid, n
   const apelidoSalvo = (perfil.config as { apelido?: unknown } | null)?.apelido
   const [apelido, setApelido] = useState(typeof apelidoSalvo === 'string' ? apelidoSalvo : '')
   const [cartaoAberto, setCartaoAberto] = useState<Cartao | 'novo' | null>(novoCartao ? 'novo' : null)
+  const [contaAberta, setContaAberta] = useState<ContaBase | 'nova' | null>(novaConta ? 'nova' : null)
   const [categoriaAberta, setCategoriaAberta] = useState<Categoria | 'saida' | 'entrada' | null>(null)
   const [verCats, setVerCats] = useState<'saida' | 'entrada'>('saida')
 
   // abriu com #cartoes (vindo do "adicione seu cartão")
   useEffect(() => {
-    if (location.hash === '#cartoes') document.getElementById('cartoes')?.scrollIntoView({ behavior: 'smooth' })
+    if (location.hash === '#cartoes' || location.hash === '#recebe') document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' })
   }, [])
 
   const salvarNome = () => {
@@ -127,6 +135,26 @@ export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid, n
         </section>
       </Revelar>
 
+      <Revelar ordem={3}>
+        <section id="recebe" className="scroll-mt-6">
+          <Titulo>Onde você recebe (contas e CNPJ)</Titulo>
+          <div className="folha divide-y divide-line overflow-hidden">
+            {contas.map((u) => (
+              <button key={u.id} onClick={() => setContaAberta(u)} className="toque block w-full px-4 py-3 text-left">
+                <LinhaUsoConta u={u} />
+              </button>
+            ))}
+            <button onClick={() => setContaAberta('nova')} className="toque flex w-full items-center gap-3 px-4 py-3.5 text-[16px] font-semibold text-primary-ink">
+              <span className="grid size-10 place-items-center rounded-[12px] border-2 border-dashed border-primary/40"><Plus size={16} /></span>
+              Adicionar conta
+            </button>
+          </div>
+          <p className="mt-1.5 px-1 text-[13px] text-soft">
+            {contas.length > 1 ? 'A de cima é a primeira a receber. Batido o limite do mês, o app sugere a próxima.' : 'Cadastre as contas/empresas onde o dinheiro cai para ver as entradas separadas e o limite de cada uma.'}
+          </p>
+        </section>
+      </Revelar>
+
       <Revelar ordem={4}>
         <section>
           <Titulo>Categorias</Titulo>
@@ -162,6 +190,14 @@ export function Ajustes({ perfil, email, cartoes, carteira, categorias, vapid, n
         <p className="mt-4 text-center text-[12px] text-faint">Connect Controle · Connect Digital</p>
       </Revelar>
 
+      <EditorRecebimento
+        conta={contaAberta}
+        corNova={CORES_CONTA[contas.length % CORES_CONTA.length]}
+        aoFechar={() => {
+          setContaAberta(null)
+          if (novaConta) router.replace('/ajustes#recebe', { scroll: false })
+        }}
+      />
       <EditorCartao
         cartao={cartaoAberto}
         aoFechar={() => {

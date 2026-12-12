@@ -19,6 +19,17 @@ export async function desfazerPagamento(parcelaId: string) {
   return acao(async (sb) => ok(await sb.rpc('desfazer_pagamento', { p_parcela: id(parcelaId) })) as Parcela)
 }
 
+/**
+ * Paga várias de uma vez (tela de atrasadas). noVencimento: cada uma paga no
+ * dia em que venceu (já estavam pagas, só não tinham sido marcadas); senão, hoje.
+ */
+export async function pagarParcelas(ids: string[], noVencimento = false) {
+  return acao(async (sb) => {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 300) throw new ErroDeUsuario('Nada para pagar.')
+    return ok(await sb.rpc('pagar_parcelas', { p_ids: ids.map(id), p_no_vencimento: Boolean(noVencimento) }))
+  })
+}
+
 /** Paga a fatura inteira do cartão daquele vencimento. */
 export async function pagarFatura(cartaoId: string, vencimento: string, data?: string) {
   return acao(async (sb) => {

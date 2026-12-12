@@ -5,7 +5,7 @@ import { FaturaTela } from '@/components/cartao/FaturaTela'
 
 export const metadata = { title: 'Cartão · Connect Controle' }
 
-export default async function CartaoPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fatura?: string }> }) {
+export default async function CartaoPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fatura?: string; valor?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams])
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const hoje = hojeBrasil()
@@ -19,5 +19,5 @@ export default async function CartaoPage({ params, searchParams }: { params: Pro
   const vencimentos = [...new Set([...lista.map((f) => f.vencimento), cartao.aberta.vencimento])].sort()
   const itens = await itensDaFatura(id, escolhida)
 
-  return <FaturaTela key={escolhida} cartao={cartao} faturas={lista} vencimentos={vencimentos} vencimento={escolhida} itens={itens} hoje={hoje} />
+  return <FaturaTela key={escolhida} cartao={cartao} faturas={lista} vencimentos={vencimentos} vencimento={escolhida} itens={itens} hoje={hoje} abrirValor={sp.valor === '1'} />
 }

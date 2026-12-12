@@ -69,10 +69,10 @@ export function LinhaParcela({ p, mostrarData = true, hoje = hojeBrasil(), titul
         <button onClick={() => setDetalhe(true)} className="toque flex min-w-0 flex-1 items-center gap-3 text-left">
           <IconeCategoria icone={p.categoria_icone} cor={p.categoria_cor} tamanho={40} />
           <span className="min-w-0 flex-1">
-            <span className={`block truncate text-[16px] font-semibold transition-colors ${paga ? 'text-faint line-through decoration-faint/60' : ''}`}>{titulo ?? p.descricao}</span>
+            <span className={`block truncate text-[16px] font-semibold transition-colors ${paga && !entrada ? 'text-faint line-through decoration-faint/60' : ''}`}>{titulo ?? p.descricao}</span>
             <span className={`block truncate text-[13px] ${atrasada ? 'font-medium text-negative' : 'text-soft'}`}>{subtitulo ?? (sub || p.categoria || ' ')}</span>
           </span>
-          <Dinheiro valor={p.valor_efetivo} sinal={entrada ? '+' : undefined} className={`text-[16px] font-semibold ${paga ? 'text-faint' : entrada ? 'text-positive' : ''}`} />
+          <Dinheiro valor={p.valor_efetivo} sinal={entrada ? '+' : undefined} className={`text-[16px] font-semibold ${entrada ? (paga ? 'text-positive' : 'text-soft') : paga ? 'text-faint' : ''}`} />
         </button>
         {noCartao ? (
           <span className="grid size-[30px] shrink-0 place-items-center rounded-full bg-chip text-faint" title="Vai na fatura do cartão">

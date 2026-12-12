@@ -106,6 +106,16 @@ export function Carteira({ cartoes }: { cartoes: ResumoCartao[] }) {
               <button onClick={() => setPagando(atual)} className="toque rounded-full bg-ink px-3.5 py-1.5 text-[14px] font-semibold text-on-ink">Pagar</button>
             </div>
           )}
+          {!atual.fechada && atual.aberta.total === 0 && (
+            <Link href={`/cartoes/${atual.id}?valor=1`} className="toque flex items-center gap-3 px-4 py-3.5">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-chip text-primary-ink"><Plus size={18} strokeWidth={2.6} /></span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold">Lançar valor da fatura</p>
+                <p className="truncate text-[13px] text-soft">o que já está no {atual.nome} hoje</p>
+              </div>
+              <ChevronRight size={18} className="text-faint" />
+            </Link>
+          )}
           <Link href={`/cartoes/${atual.id}`} className="toque flex items-center gap-3 px-4 py-3.5">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-ink"><CreditCard size={18} /></span>
             <div className="min-w-0 flex-1">

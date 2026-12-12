@@ -1,5 +1,5 @@
 import { getSessao } from '@/lib/sessao'
-import { categorias, cartoes } from '@/lib/db/leituras'
+import { categorias, cartoes, contasRecebimento } from '@/lib/db/leituras'
 import { hojeBrasil } from '@/lib/domain/datas'
 import { ESQUEMA_IA, instrucaoIA, sugestoesDaIA } from '@/lib/domain/ia-lancamento'
 import { anotarUso, chamarGemini, entradaDoForm, respostaErro } from '@/lib/gemini'
@@ -27,14 +27,15 @@ export async function POST(req: Request) {
   if (!e.ok) return respostaErro(e.erro, 400)
 
   const hoje = hojeBrasil()
-  const [cats, cards] = await Promise.all([categorias(), cartoes()])
+  const [cats, cards, contas] = await Promise.all([categorias(), cartoes(), contasRecebimento()])
   const ctx = {
     hoje,
     categorias: cats.filter((c) => !c.arquivada).map((c) => ({ id: c.id, nome: c.nome, natureza: c.natureza as 'saida' | 'entrada' })),
     cartoes: cards.map((k) => ({ id: k.id, nome: k.nome })),
+    contas: contas.map((k) => ({ id: k.id, nome: k.nome })),
   }
 
-  const r = await chamarGemini({ instrucao: instrucaoIA(hoje, ctx.categorias, ctx.cartoes), schema: ESQUEMA_IA, entrada: e.entrada })
+  const r = await chamarGemini({ instrucao: instrucaoIA(hoje, ctx.categorias, ctx.cartoes, ctx.contas), schema: ESQUEMA_IA, entrada: e.entrada })
   await anotarUso(fd.getAll('audio').length ? 'audio' : 'texto', r, sessao.userId)
   if (!r.ok) return respostaErro(r.erro)
 

@@ -164,6 +164,7 @@ export type Database = {
           atualizado_em: string
           cartao_id: string | null
           categoria_id: string | null
+          conta_recebimento_id: string | null
           criado_em: string
           data_compra: string
           descricao: string
@@ -189,6 +190,7 @@ export type Database = {
           atualizado_em?: string
           cartao_id?: string | null
           categoria_id?: string | null
+          conta_recebimento_id?: string | null
           criado_em?: string
           data_compra?: string
           descricao: string
@@ -213,6 +215,7 @@ export type Database = {
           atualizado_em?: string
           cartao_id?: string | null
           categoria_id?: string | null
+          conta_recebimento_id?: string | null
           criado_em?: string
           data_compra?: string
           descricao?: string
@@ -235,6 +238,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "compromissos_conta_recebimento_fk"
+            columns: ["user_id", "conta_recebimento_id"]
+            isOneToOne: false
+            referencedRelation: "contas_recebimento"
+            referencedColumns: ["user_id", "id"]
+          },
+          {
             foreignKeyName: "compromissos_user_id_cartao_id_fkey"
             columns: ["user_id", "cartao_id"]
             isOneToOne: false
@@ -249,6 +259,46 @@ export type Database = {
             referencedColumns: ["user_id", "id"]
           },
         ]
+      }
+      contas_recebimento: {
+        Row: {
+          arquivada: boolean
+          banco: string | null
+          cor: string
+          criado_em: string
+          documento: string | null
+          id: string
+          limite_mensal: number | null
+          nome: string
+          ordem: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          arquivada?: boolean
+          banco?: string | null
+          cor?: string
+          criado_em?: string
+          documento?: string | null
+          id?: string
+          limite_mensal?: number | null
+          nome: string
+          ordem?: number
+          user_id?: string
+        }
+        Update: {
+          arquivada?: boolean
+          banco?: string | null
+          cor?: string
+          criado_em?: string
+          documento?: string | null
+          id?: string
+          limite_mensal?: number | null
+          nome?: string
+          ordem?: number
+          user_id?: string
+        }
+        Relationships: []
       }
       ia_uso: {
         Row: {
@@ -427,6 +477,8 @@ export type Database = {
           categoria_cor: string | null
           categoria_icone: string | null
           categoria_id: string | null
+          conta_recebimento: string | null
+          conta_recebimento_id: string | null
           criado_em: string | null
           data_compra: string | null
           descricao: string | null
@@ -456,6 +508,13 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: [
+          {
+            foreignKeyName: "compromissos_conta_recebimento_fk"
+            columns: ["user_id", "conta_recebimento_id"]
+            isOneToOne: false
+            referencedRelation: "contas_recebimento"
+            referencedColumns: ["user_id", "id"]
+          },
           {
             foreignKeyName: "compromissos_user_id_cartao_id_fkey"
             columns: ["user_id", "cartao_id"]
@@ -505,6 +564,9 @@ export type Database = {
           categoria_icone: string | null
           categoria_id: string | null
           compromisso_id: string | null
+          conta_recebimento: string | null
+          conta_recebimento_cor: string | null
+          conta_recebimento_id: string | null
           data_compra: string | null
           descricao: string | null
           forma_pagamento: string | null
@@ -548,6 +610,7 @@ export type Database = {
           atualizado_em: string
           cartao_id: string | null
           categoria_id: string | null
+          conta_recebimento_id: string | null
           criado_em: string
           data_compra: string
           descricao: string
@@ -610,6 +673,7 @@ export type Database = {
           atualizado_em: string
           cartao_id: string | null
           categoria_id: string | null
+          conta_recebimento_id: string | null
           criado_em: string
           data_compra: string
           descricao: string
@@ -665,6 +729,7 @@ export type Database = {
           atualizado_em: string
           cartao_id: string | null
           categoria_id: string | null
+          conta_recebimento_id: string | null
           criado_em: string
           data_compra: string
           descricao: string
@@ -693,6 +758,40 @@ export type Database = {
         }
       }
       fim_mes: { Args: { p: string }; Returns: string }
+      fixa_para_parcelada: {
+        Args: { p_compromisso: string; p_total: number }
+        Returns: {
+          atualizado_em: string
+          cartao_id: string | null
+          categoria_id: string | null
+          conta_recebimento_id: string | null
+          criado_em: string
+          data_compra: string
+          descricao: string
+          dia_vencimento: number
+          encerrado_em: string | null
+          forma_pagamento: string | null
+          id: string
+          meses_gerados: number
+          natureza: string
+          num_parcelas: number | null
+          observacao: string | null
+          origem: string
+          origem_ref: string | null
+          parcelas_pagas_antes: number
+          primeiro_vencimento: string
+          tipo: string
+          user_id: string
+          valor_parcela: number
+          valor_total: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "compromissos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       garantir_recorrencias: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -745,6 +844,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      pagar_parcelas: {
+        Args: { p_ids: string[]; p_no_vencimento?: boolean }
+        Returns: number
+      }
       quitar_compromisso: {
         Args: { p_compromisso: string; p_data?: string }
         Returns: number
@@ -755,6 +858,7 @@ export type Database = {
           atualizado_em: string
           cartao_id: string | null
           categoria_id: string | null
+          conta_recebimento_id: string | null
           criado_em: string
           data_compra: string
           descricao: string

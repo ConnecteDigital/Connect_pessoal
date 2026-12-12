@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { AnimatePresence, m } from 'motion/react'
 import { Check, ChevronDown, Mic, Minus, Plus, Trash2 } from 'lucide-react'
 import type { Cartao, Categoria } from '@/lib/types'
-import { dataCurta, hojeBrasil, nomeMes, type Iso } from '@/lib/domain/datas'
+import { dataCurta, hojeBrasil, mesesEntre, nomeMes, somarMeses, type Iso } from '@/lib/domain/datas'
 import { reais } from '@/lib/domain/dinheiro'
 import { simularParcelas, vencimentoFatura, type Natureza, type TipoCompromisso } from '@/lib/domain/parcelas'
 import { ROTULO_FORMA, validarLancamento, type FormaPagamento, type NovoLancamento } from '@/lib/domain/lancamento'
@@ -15,10 +15,14 @@ import { Segmentado } from '@/components/ui/Segmentado'
 import { IconeCategoria } from '@/components/ui/IconeCategoria'
 import { useToast } from '@/components/ui/Toast'
 import { Gravacao } from './Gravacao'
+import { contaSugerida, passaDoLimite, type UsoConta } from '@/lib/domain/recebimento'
+import { IconeConta, milhar } from '@/components/recebimento/UsoConta'
 
 export interface DadosLancar {
   categorias: Categoria[]
   cartoes: Cartao[]
+  /** contas que recebem (CNPJ) com o uso deste mês */
+  contas: UsoConta[]
 }
 
 export interface PresetLancar {
@@ -75,17 +79,34 @@ function Conteudo({ preset, aoFechar, dados }: { preset?: PresetLancar; aoFechar
   const [pago, setPago] = useState(true)
   const [todasCats, setTodasCats] = useState(false)
   const [mais, setMais] = useState(false)
+  const contas = dados.contas.filter((c) => !c.arquivada)
+  const sugerida = contaSugerida(contas)
+  const [conta, setConta] = useState<string | null>(sugerida?.id ?? contas[0]?.id ?? null)
+  // "todo mês" que tem fim (financiamento, consórcio): vira parcelado
+  const [temFim, setTemFim] = useState(false)
+  const [vezes, setVezes] = useState(12)
 
   const cartao = forma.startsWith('k:') ? dados.cartoes.find((k) => k.id === forma.slice(2)) ?? null : null
+  // "Todo mês" com fim = parcelado de N vezes (valor digitado é o de cada mês)
+  const comFim = tipo === 'fixa' && temFim
+  const tipoReal: TipoCompromisso = comFim ? 'parcelada' : tipo
+  const numReal = comFim ? vezes : num
+  const valorEhTotal = tipo === 'parcelada' && modoValor === 'total'
+  const usoConta = natureza === 'entrada' ? contas.find((c) => c.id === conta) ?? null : null
   const cats = dados.categorias.filter((c) => c.natureza === natureza && !c.arquivada)
   const catEscolhida = cats.find((c) => c.id === categoria)
   const valor = cent / 100
+  // passou do limite nesta conta: a próxima (na ordem) onde este valor cabe
+  const alternativa = usoConta && valor > 0 && passaDoLimite(usoConta, valor) > 0
+    ? contas.find((u) => u.id !== usoConta.id && u.limite_mensal && passaDoLimite(u, valor) === 0) ?? null
+    : null
 
   const trocarNatureza = (n: Natureza) => {
     setNatureza(n)
     setCategoria(null)
     if (n === 'entrada') {
       setForma('pix')
+      setTemFim(false)
       if (tipo === 'parcelada') setTipo('unica')
     }
   }
@@ -93,35 +114,36 @@ function Conteudo({ preset, aoFechar, dados }: { preset?: PresetLancar; aoFechar
   const sim = useMemo(() => {
     if (!valor) return null
     return simularParcelas({
-      tipo,
-      valor: tipo === 'parcelada' && modoValor === 'total' ? null : valor,
-      valorTotal: tipo === 'parcelada' && modoValor === 'total' ? valor : null,
-      numParcelas: num,
+      tipo: tipoReal,
+      valor: valorEhTotal ? null : valor,
+      valorTotal: valorEhTotal ? valor : null,
+      numParcelas: numReal,
       parcelasPagasAntes: pagasAntes,
       dataCompra: cartao || tipo === 'unica' ? data : hoje,
       primeiroVencimento: cartao || tipo === 'unica' ? null : data,
       cartao: cartao ? { dia_fechamento: cartao.dia_fechamento, dia_vencimento: cartao.dia_vencimento } : null,
       meses: 12,
     })
-  }, [valor, tipo, modoValor, num, pagasAntes, data, hoje, cartao])
+  }, [valor, tipoReal, valorEhTotal, numReal, pagasAntes, data, hoje, cartao, tipo])
 
   const montar = (): NovoLancamento => {
     const nome = descricao.trim() || catEscolhida?.nome || ''
-    const parcelada = tipo === 'parcelada'
+    const parcelada = tipoReal === 'parcelada'
     return {
       natureza,
-      tipo,
+      tipo: tipoReal,
       descricao: nome,
-      valor: parcelada && modoValor === 'total' ? null : valor,
-      valor_total: parcelada && modoValor === 'total' ? valor : null,
-      num_parcelas: parcelada ? num : null,
-      parcelas_pagas_antes: parcelada ? pagasAntes : 0,
+      valor: valorEhTotal ? null : valor,
+      valor_total: valorEhTotal ? valor : null,
+      num_parcelas: parcelada ? numReal : null,
+      parcelas_pagas_antes: tipo === 'parcelada' ? pagasAntes : 0,
       data_compra: cartao || tipo === 'unica' ? data : hoje,
       primeiro_vencimento: cartao || tipo === 'unica' ? null : data,
       categoria_id: categoria,
       cartao_id: cartao?.id ?? null,
+      conta_recebimento_id: natureza === 'entrada' ? conta : null,
       forma_pagamento: cartao ? 'credito' : (forma as FormaPagamento),
-      pago: tipo === 'unica' && !cartao && pago && data <= hoje,
+      pago: !cartao && pago && (tipo === 'unica' ? data <= hoje : tipo === 'fixa' && data < hoje),
       origem: 'manual',
     }
   }
@@ -172,6 +194,8 @@ function Conteudo({ preset, aoFechar, dados }: { preset?: PresetLancar; aoFechar
     setPagasAntes(l.parcelas_pagas_antes ?? 0)
     setForma(l.cartao_id ? `k:${l.cartao_id}` : l.forma_pagamento ?? 'pix')
     setCategoria(l.categoria_id ?? null)
+    if (l.natureza === 'entrada' && l.conta_recebimento_id) setConta(l.conta_recebimento_id)
+    setTemFim(false)
     setData(l.primeiro_vencimento ?? l.data_compra ?? hoje)
     setPago(l.pago ?? true)
     setModo('form')
@@ -182,7 +206,9 @@ function Conteudo({ preset, aoFechar, dados }: { preset?: PresetLancar; aoFechar
       <Gravacao
         aoCancelar={() => (preset?.audio ? aoFechar() : setModo('form'))}
         aoEntender={(lancamentos, resumo) => {
-          setFila(lancamentos)
+          // entrada sem conta dita: vai na conta sugerida (a próxima com folga)
+          const padrao = sugerida?.id ?? (contas.length === 1 ? contas[0].id : null)
+          setFila(lancamentos.map((l) => (l.natureza === 'entrada' && !l.conta_recebimento_id ? { ...l, conta_recebimento_id: padrao } : l)))
           setResumoIA(resumo)
           setModo('revisar')
         }}
@@ -286,6 +312,58 @@ function Conteudo({ preset, aoFechar, dados }: { preset?: PresetLancar; aoFechar
         )}
       </AnimatePresence>
 
+      <AnimatePresence initial={false}>
+        {tipo === 'fixa' && natureza === 'saida' && (
+          <m.div
+            key="fim"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ type: 'spring', damping: 32, stiffness: 320 }}
+            className="overflow-hidden"
+          >
+            <div className="folha mt-3 divide-y divide-line">
+              <label className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2">
+                <span>
+                  <span className="block text-[16px]">Tem data pra acabar?</span>
+                  <span className="block text-[13px] text-soft">financiamento, consórcio, prestação</span>
+                </span>
+                <Interruptor ligado={temFim} aoMudar={setTemFim} />
+              </label>
+              {temFim && (
+                <>
+                  <label className="flex h-[52px] items-center justify-between gap-3 px-4">
+                    <span className="text-[16px]">Última parcela</span>
+                    <input
+                      type="month"
+                      value={somarMeses(data, vezes - 1).slice(0, 7)}
+                      min={data.slice(0, 7)}
+                      onChange={(e) => {
+                        if (!e.target.value) return
+                        const n = mesesEntre(data, `${e.target.value}-01`) + 1
+                        if (n >= 1 && n <= 480) setVezes(n)
+                      }}
+                      className="rounded-[9px] bg-chip px-2.5 py-1 text-[16px] font-medium text-fg outline-none"
+                    />
+                  </label>
+                  <div className="flex h-[56px] items-center justify-between gap-3 px-4">
+                    <span className="text-[16px]">Quantas vezes</span>
+                    <Passo valor={vezes} min={1} max={480} aoMudar={setVezes} sufixo="x" />
+                  </div>
+                </>
+              )}
+            </div>
+            {temFim && (
+              <div className="sem-barra -mx-5 mt-2 flex gap-1.5 overflow-x-auto px-5">
+                {[12, 24, 36, 48, 60, 72].map((n) => (
+                  <button key={n} onClick={() => setVezes(n)} className={`toque h-8 shrink-0 rounded-full px-3 text-[14px] font-semibold ${vezes === n ? 'bg-ink text-on-ink' : 'bg-chip text-soft'}`}>{n}x</button>
+                ))}
+              </div>
+            )}
+          </m.div>
+        )}
+      </AnimatePresence>
+
       {/* forma de pagamento */}
       <p className="mb-2 mt-5 px-1 text-[13px] font-semibold uppercase tracking-wide text-faint">{natureza === 'entrada' ? 'Recebe como' : 'Pagou com'}</p>
       <div className="sem-barra -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
@@ -311,6 +389,43 @@ function Conteudo({ preset, aoFechar, dados }: { preset?: PresetLancar; aoFechar
           )
         })}
       </div>
+
+      {/* em qual conta/CNPJ caiu */}
+      {natureza === 'entrada' && contas.length > 0 && (
+        <>
+          <p className="mb-2 mt-5 px-1 text-[13px] font-semibold uppercase tracking-wide text-faint">Caiu em qual conta</p>
+          <div className="sem-barra -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+            {contas.map((u) => {
+              const on = conta === u.id
+              return (
+                <button
+                  key={u.id}
+                  onClick={() => setConta(u.id)}
+                  className={`toque flex h-[54px] shrink-0 items-center gap-2.5 rounded-[16px] pl-2 pr-3.5 text-left transition-colors ${on ? 'bg-ink text-on-ink' : 'bg-surface text-fg'} ${u.situacao === 'batido' && !on ? 'opacity-55' : ''}`}
+                >
+                  <IconeConta cor={u.cor} tamanho={36} />
+                  <span>
+                    <span className="block text-[15px] font-semibold leading-tight">{u.nome}</span>
+                    <span className={`num block text-[12px] leading-tight ${on ? 'opacity-70' : 'text-soft'}`}>
+                      {u.limite_mensal ? (u.situacao === 'batido' ? 'limite batido' : `${milhar(u.previsto)} de ${milhar(u.limite_mensal)}`) : u.banco ?? 'sem limite'}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          {usoConta && valor > 0 && passaDoLimite(usoConta, valor) > 0 && (
+            <div className="mt-2 flex items-center gap-3 rounded-[16px] bg-negative-soft px-4 py-3 text-negative">
+              <p className="min-w-0 flex-1 text-[14px] font-medium leading-snug">
+                Passa {reais(passaDoLimite(usoConta, valor))} do limite da {usoConta.nome} este mês.
+              </p>
+              {alternativa && (
+                <button onClick={() => setConta(alternativa.id)} className="toque shrink-0 rounded-full bg-surface px-3 py-1.5 text-[14px] font-semibold text-fg">Usar {alternativa.nome}</button>
+              )}
+            </div>
+          )}
+        </>
+      )}
 
       {/* categoria */}
       <p className="mb-2 mt-5 px-1 text-[13px] font-semibold uppercase tracking-wide text-faint">Categoria</p>
@@ -349,16 +464,20 @@ function Conteudo({ preset, aoFechar, dados }: { preset?: PresetLancar; aoFechar
             className="rounded-[9px] bg-chip px-2.5 py-1 text-[16px] font-medium text-fg outline-none"
           />
         </label>
-        {tipo === 'unica' && !cartao && data <= hoje && (
+        {!cartao && (tipo === 'unica' ? data <= hoje : tipo === 'fixa' && data < hoje) && (
           <label className="flex h-[52px] items-center justify-between px-4">
-            <span className="text-[16px]">{natureza === 'entrada' ? 'Já recebi' : 'Já está pago'}</span>
+            <span className="text-[16px]">
+              {tipo === 'fixa'
+                ? (natureza === 'entrada' ? `Já recebi a de ${dataCurta(data)}` : temFim && mesesEntre(data, hoje) > 0 ? 'Já paguei as que venceram' : `Já paguei a de ${dataCurta(data)}`)
+                : natureza === 'entrada' ? 'Já recebi' : 'Já está pago'}
+            </span>
             <Interruptor ligado={pago} aoMudar={setPago} />
           </label>
         )}
       </div>
 
       {/* prévia */}
-      <Previa sim={sim} tipo={tipo} natureza={natureza} cartao={cartao} data={data} hoje={hoje} />
+      <Previa sim={sim} tipo={tipoReal} natureza={natureza} cartao={cartao} data={data} hoje={hoje} />
 
       {/* rodapé */}
       <div className="pb-seguro sticky bottom-0 -mx-5 mt-auto flex gap-3 bg-gradient-to-t from-bg from-70% to-transparent px-5 pt-6">
@@ -384,7 +503,7 @@ function Conteudo({ preset, aoFechar, dados }: { preset?: PresetLancar; aoFechar
 // ---------------------------------------------------------------------------------
 
 /** Valor grande, digitado como no caixa eletrônico (os centavos entram primeiro). */
-function CampoValor({ cent, aoMudar, natureza }: { cent: number; aoMudar: (c: number) => void; natureza: Natureza }) {
+export function CampoValor({ cent, aoMudar, natureza }: { cent: number; aoMudar: (c: number) => void; natureza: Natureza }) {
   const texto = reais(cent / 100).replace('R$', '').trim()
   const [inteiro, centavos] = texto.split(',')
   return (
@@ -518,10 +637,11 @@ function Revisao({ itens, resumo, dados, salvando, aoEditar, aoRemover, aoSalvar
           {itens.map((l, i) => {
             const cat = dados.categorias.find((c) => c.id === l.categoria_id)
             const k = dados.cartoes.find((c) => c.id === l.cartao_id)
+            const cr = dados.contas.find((c) => c.id === l.conta_recebimento_id)
             const v = l.tipo === 'parcelada' && l.valor_total ? l.valor_total : l.valor ?? l.valor_total
             const linha = [
               l.tipo === 'parcelada' ? `${l.num_parcelas}x` : l.tipo === 'fixa' ? 'todo mês' : null,
-              k ? `cartão ${k.nome}` : l.forma_pagamento ? ROTULO_FORMA[l.forma_pagamento] : null,
+              k ? `cartão ${k.nome}` : cr ? cr.nome : l.forma_pagamento ? ROTULO_FORMA[l.forma_pagamento] : null,
               l.data_compra ? dataCurta(l.data_compra) : null,
             ].filter(Boolean).join(' · ')
             return (

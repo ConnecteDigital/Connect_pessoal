@@ -4,13 +4,15 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { m } from 'motion/react'
-import { CircleCheck } from 'lucide-react'
+import { CircleCheck, Plus } from 'lucide-react'
 import type { Fatura, ParcelaView } from '@/lib/types'
 import type { ResumoCartao } from '@/lib/domain/carteira'
 import { dataCurta, nomeMes, partes, type Iso } from '@/lib/domain/datas'
 import { reais } from '@/lib/domain/dinheiro'
 import { rotuloParcela } from '@/lib/domain/parcelas'
 import { pagarFatura } from '@/app/actions/parcelas'
+import { lancarValorFatura } from '@/app/actions/lancamentos'
+import { CampoValor } from '@/components/lancar/Lancar'
 import { Cabecalho } from '@/components/ui/Cabecalho'
 import { Revelar } from '@/components/ui/Revelar'
 import { CartaoVisual } from '@/components/carteira/CartaoVisual'
@@ -24,18 +26,23 @@ import { useApp } from '@/components/shell/AppShell'
  * Um cartão: o cartão desenhado em cima, os meses de fatura numa faixa que
  * rola de lado e as compras da fatura escolhida. Paga a fatura inteira.
  */
-export function FaturaTela({ cartao, faturas, vencimentos, vencimento, itens, hoje }: {
+export function FaturaTela({ cartao, faturas, vencimentos, vencimento, itens, hoje, abrirValor = false }: {
   cartao: ResumoCartao
   faturas: Fatura[]
   vencimentos: Iso[]
   vencimento: Iso
   itens: ParcelaView[]
   hoje: Iso
+  /** veio do atalho da carteira: já abre o "lançar valor da fatura" */
+  abrirValor?: boolean
 }) {
   const router = useRouter()
   const toast = useToast()
   const { abrirLancar } = useApp()
   const [pagando, setPagando] = useState(false)
+  const [lancandoValor, setLancandoValor] = useState(abrirValor)
+  const [cent, setCent] = useState(0)
+  const [descricao, setDescricao] = useState('')
   const [enviando, start] = useTransition()
   const faixa = useRef<HTMLDivElement>(null)
 
@@ -59,6 +66,20 @@ export function FaturaTela({ cartao, faturas, vencimentos, vencimento, itens, ho
     toast('Fatura paga')
     router.refresh()
   })
+
+  const salvarValor = () => {
+    if (!cent) return toast('Digite o valor da fatura', 'erro')
+    start(async () => {
+      const r = await lancarValorFatura({ cartao_id: cartao.id, vencimento, valor: cent / 100, descricao })
+      if (!r.ok) return toast(r.erro, 'erro')
+      toast(`Lançado na fatura de ${nomeMes(vencimento).split(' de ')[0]}`)
+      setLancandoValor(false)
+      setCent(0)
+      setDescricao('')
+      router.replace(`/cartoes/${cartao.id}?fatura=${vencimento}`, { scroll: false })
+      router.refresh()
+    })
+  }
 
   return (
     <main className="pt-seguro pb-abas px-4">
@@ -118,6 +139,11 @@ export function FaturaTela({ cartao, faturas, vencimentos, vencimento, itens, ho
         {paga && (
           <p className="mt-4 flex items-center justify-center gap-2 rounded-[16px] bg-positive-soft py-3 text-[15px] font-semibold text-positive"><CircleCheck size={18} /> Fatura paga</p>
         )}
+        {!paga && (
+          <button onClick={() => setLancandoValor(true)} className="toque folha mt-3 flex h-[52px] w-full items-center justify-center gap-2 text-[16px] font-semibold text-primary-ink">
+            <Plus size={18} strokeWidth={2.6} /> Lançar valor da fatura
+          </button>
+        )}
       </Revelar>
 
       <Revelar ordem={3}>
@@ -153,6 +179,25 @@ export function FaturaTela({ cartao, faturas, vencimentos, vencimento, itens, ho
         <p className="pb-4 pt-1 text-[16px] text-soft">
           As {itens.filter((p) => !p.pago_em).length} compras da fatura do <b className="text-fg">{cartao.nome}</b> de {dataCurta(vencimento)} ficam pagas hoje.
         </p>
+      </Sheet>
+
+      <Sheet aberto={lancandoValor} aoFechar={() => setLancandoValor(false)} titulo={`Fatura de ${nomeMes(vencimento).split(' de ')[0]}`} rodape={
+        <button disabled={enviando} onClick={salvarValor} className="toque h-[52px] w-full rounded-[16px] bg-primary text-[17px] font-semibold text-on-primary disabled:opacity-60">
+          {enviando ? 'Salvando…' : cent ? `Lançar ${reais(cent / 100)}` : 'Lançar'}
+        </button>
+      }>
+        <p className="pt-1 text-[15px] leading-snug text-soft">
+          O que já está nesta fatura do <b className="text-fg">{cartao.nome}</b> (vence {dataCurta(vencimento)}). Não precisa lançar compra por compra: digite o total que aparece no app do banco.
+        </p>
+        <CampoValor cent={cent} aoMudar={setCent} natureza="saida" />
+        <input
+          value={descricao}
+          onChange={(e) => setDescricao(e.target.value)}
+          placeholder="Valor da fatura"
+          maxLength={120}
+          className="h-12 w-full rounded-[14px] bg-surface px-4 text-center text-[17px] font-medium outline-none placeholder:text-faint"
+        />
+        <p className="mt-3 pb-2 text-center text-[13px] text-faint">Para outro mês, escolha o mês na faixa antes de lançar.</p>
       </Sheet>
     </main>
   )

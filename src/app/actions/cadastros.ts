@@ -48,6 +48,38 @@ export async function arquivarCategoria(categoriaId: string, arquivada = true) {
   return acao(async (sb) => ok(await sb.from('categorias').update({ arquivada }).eq('id', id(categoriaId)).select().single()))
 }
 
+// ---------- contas que recebem (CNPJ) -------------------------------------------------
+
+export async function salvarContaRecebimento(dados: { id?: string; nome: string; banco?: string; documento?: string; limite_mensal?: number | null; cor?: string; ordem?: number }) {
+  return acao(async (sb) => {
+    const nome = texto(dados.nome, 40)
+    if (!nome) throw new ErroDeUsuario('Dê um nome (ex.: Eletromark · Inter).')
+    const documento = String(dados.documento ?? '').replace(/\D/g, '') || null
+    if (documento && documento.length !== 14 && documento.length !== 11) throw new ErroDeUsuario('CNPJ tem 14 números (CPF, 11).')
+    const limite = dados.limite_mensal == null ? null : Number(dados.limite_mensal)
+    if (limite != null && (!Number.isFinite(limite) || limite <= 0 || limite > 100_000_000)) throw new ErroDeUsuario('Limite inválido.')
+    const linha = { nome, banco: texto(dados.banco, 30) || null, documento, limite_mensal: limite, cor: cor(dados.cor) }
+    if (dados.id) return ok(await sb.from('contas_recebimento').update(linha).eq('id', id(dados.id)).select().single())
+    // nova vai para o fim da fila
+    const ultima = ok(await sb.from('contas_recebimento').select('ordem').order('ordem', { ascending: false }).limit(1))
+    const ordem = (ultima?.[0]?.ordem ?? 0) + 1
+    return ok(await sb.from('contas_recebimento').insert({ ...linha, ordem }).select().single())
+  })
+}
+
+export async function arquivarContaRecebimento(contaId: string, arquivada = true) {
+  return acao(async (sb) => ok(await sb.from('contas_recebimento').update({ arquivada }).eq('id', id(contaId)).select().single()))
+}
+
+/** Muda a ordem (a de cima é a primeira a receber). */
+export async function ordenarContasRecebimento(ids: string[]) {
+  return acao(async (sb) => {
+    if (!Array.isArray(ids) || ids.length > 30) throw new ErroDeUsuario('Lista inválida.')
+    for (const [i, c] of ids.entries()) ok(await sb.from('contas_recebimento').update({ ordem: i + 1 }).eq('id', id(c)))
+    return null
+  })
+}
+
 // ---------- perfil ----------------------------------------------------------------
 
 export async function salvarPerfil(dados: { nome?: string; apelido?: string | null; avisos_ativos?: boolean; avisar_dias_antes?: number; whatsapp?: string | null }) {
